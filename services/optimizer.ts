@@ -1,4 +1,12 @@
-import { Piece, Board, PlacedPiece, Rect, OptimizationResult, Settings, OptimizationStrategy } from '../types';
+import {
+  Piece,
+  Board,
+  Rect,
+  GuillotineCut,
+  OptimizationResult,
+  Settings,
+  OptimizationStrategy,
+} from '../types';
 
 export const COLOR_PALETTE = [
   '#60a5fa', // Blue 400
@@ -15,11 +23,11 @@ export const COLOR_PALETTE = [
   '#a3e635', // Lime 400
 ];
 
-export const generatePieceColor = (index: number) => {
+export const generatePieceColor = (index: number): string => {
   return COLOR_PALETTE[index % COLOR_PALETTE.length];
 };
 
-const fits = (pieceW: number, pieceH: number, rect: Rect) => {
+const fits = (pieceW: number, pieceH: number, rect: Rect): boolean => {
   return pieceW <= rect.w && pieceH <= rect.h;
 };
 
@@ -30,41 +38,166 @@ interface InternalPiece {
   originalId: string;
   name?: string;
   color: string;
-  label: string;
   canRotate: boolean;
 }
 
-const STRATEGY_DEFINITIONS: {
+export const STRATEGY_DEFINITIONS: {
   id: OptimizationStrategy;
-  label: string;
   sorter: (a: InternalPiece, b: InternalPiece) => number;
 }[] = [
   {
     id: 'area-desc',
-    label: 'Mayor Área Primero',
-    sorter: (a, b) => (b.w * b.h) - (a.w * a.h),
+    sorter: (a, b) => b.w * b.h - a.w * a.h || Math.max(b.w, b.h) - Math.max(a.w, a.h),
   },
   {
     id: 'max-dimension-desc',
-    label: 'Lado Mayor Primero',
-    sorter: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || (b.w * b.h) - (a.w * a.h),
+    sorter: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h,
   },
   {
     id: 'height-desc',
-    label: 'Mayor Largo/Alto Primero',
     sorter: (a, b) => b.h - a.h || b.w - a.w,
   },
   {
     id: 'width-desc',
-    label: 'Mayor Ancho Primero',
     sorter: (a, b) => b.w - a.w || b.h - a.h,
   },
   {
     id: 'perimeter-desc',
-    label: 'Mayor Perímetro Primero',
-    sorter: (a, b) => (b.w + b.h) - (a.w + a.h),
+    sorter: (a, b) => b.w + b.h - (a.w + a.h) || b.w * b.h - a.w * a.h,
   },
 ];
+
+/**
+ * Places a piece in the top-left corner of `rect`, records the exact guillotine
+ * cuts needed to separate it, and returns the remaining disjoint free rectangles.
+ *
+ * Importantly, after a through-cut of thickness `kerf`, the adjacent sub-panel
+ * keeps width `placedW` (or height `placedH`)—NOT `placedW + kerf`—so the saw
+ * channel is never double-counted as usable material.
+ */
+const placeAndSplitGuillotine = (
+  board: Board,
+  rectIndex: number,
+  piece: InternalPiece,
+  placedW: number,
+  placedH: number,
+  isRotated: boolean,
+  kerf: number
+): void => {
+  const rect = board.freeRects[rectIndex];
+  const partNumber = board.placedPieces.length + 1;
+
+  board.placedPieces.push({
+    x: rect.x,
+    y: rect.y,
+    w: placedW,
+    h: placedH,
+    id: piece.id,
+    originalId: piece.originalId,
+    partNumber,
+    name: piece.name,
+    color: piece.color,
+    isRotated,
+  });
+
+  board.freeRects.splice(rectIndex, 1);
+
+  const needsVCut = placedW < rect.w;
+  const needsHCut = placedH < rect.h;
+
+  const remW = rect.w - placedW - kerf;
+  const remH = rect.h - placedH - kerf;
+
+  // Choose through-cut direction that leaves the larger intact offcut area
+  const horizontalFirst = needsHCut && (!needsVCut || remW < remH);
+
+  const pushCut = (
+    orientation: 'H' | 'V',
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    cutSize: number,
+    cutLength: number,
+    panelW: number,
+    panelH: number,
+    freedPiece: boolean
+  ) => {
+    board.cuts.push({
+      step: board.cuts.length + 1,
+      orientation,
+      x1,
+      y1,
+      x2,
+      y2,
+      cutSize,
+      cutLength,
+      panelW,
+      panelH,
+      pieceName: freedPiece ? piece.name : undefined,
+    });
+  };
+
+  if (!needsHCut && !needsVCut) {
+    return;
+  }
+
+  if (horizontalFirst) {
+    // 1. Horizontal cut across full rect width
+    const cutY = rect.y + placedH + kerf / 2;
+    pushCut('H', rect.x, cutY, rect.x + rect.w, cutY, placedH, rect.w, rect.w, rect.h, !needsVCut);
+    if (remH > 0) {
+      board.freeRects.push({
+        x: rect.x,
+        y: rect.y + placedH + kerf,
+        w: rect.w,
+        h: remH,
+      });
+    }
+
+    // 2. Vertical cut across the top strip (height = placedH, never placedH + kerf)
+    if (needsVCut) {
+      const cutX = rect.x + placedW + kerf / 2;
+      pushCut('V', cutX, rect.y, cutX, rect.y + placedH, placedW, placedH, rect.w, placedH, true);
+      if (remW > 0) {
+        board.freeRects.push({
+          x: rect.x + placedW + kerf,
+          y: rect.y,
+          w: remW,
+          h: placedH,
+        });
+      }
+    }
+  } else {
+    // 1. Vertical cut across full rect height
+    if (needsVCut) {
+      const cutX = rect.x + placedW + kerf / 2;
+      pushCut('V', cutX, rect.y, cutX, rect.y + rect.h, placedW, rect.h, rect.w, rect.h, !needsHCut);
+      if (remW > 0) {
+        board.freeRects.push({
+          x: rect.x + placedW + kerf,
+          y: rect.y,
+          w: remW,
+          h: rect.h,
+        });
+      }
+    }
+
+    // 2. Horizontal cut across the left strip (width = placedW, never placedW + kerf)
+    if (needsHCut) {
+      const cutY = rect.y + placedH + kerf / 2;
+      pushCut('H', rect.x, cutY, rect.x + placedW, cutY, placedH, placedW, placedW, rect.h, true);
+      if (remH > 0) {
+        board.freeRects.push({
+          x: rect.x,
+          y: rect.y + placedH + kerf,
+          w: placedW,
+          h: remH,
+        });
+      }
+    }
+  }
+};
 
 const runSinglePass = (
   rawPieces: InternalPiece[],
@@ -73,20 +206,17 @@ const runSinglePass = (
 ): {
   boards: Board[];
   unplaced: Piece[];
-  totalLinearCuts: number;
 } => {
   const { boardWidth, boardHeight, kerf, trimMargin = 0, enableTrimMargin } = settings;
-  const effectiveTrim = enableTrimMargin ? trimMargin : 0;
+  const effectiveTrim = enableTrimMargin ? Math.max(0, trimMargin) : 0;
+  const safeKerf = Math.max(0, kerf);
 
-  // Área usable tras descontar el refilado perimetral en ambos lados
   const usableX = effectiveTrim;
   const usableY = effectiveTrim;
-  const usableW = Math.max(0, boardWidth - (effectiveTrim * 2));
-  const usableH = Math.max(0, boardHeight - (effectiveTrim * 2));
+  const usableW = Math.max(0, boardWidth - effectiveTrim * 2);
+  const usableH = Math.max(0, boardHeight - effectiveTrim * 2);
 
-  // Clonar y ordenar piezas según la heurística
   const pieces = [...rawPieces].sort(sorter);
-
   const boards: Board[] = [];
   const unplaced: Piece[] = [];
 
@@ -96,17 +226,12 @@ const runSinglePass = (
     height: boardHeight,
     trimMargin: effectiveTrim,
     placedPieces: [],
-    freeRects: usableW > 0 && usableH > 0 ? [{ x: usableX, y: usableY, w: usableW, h: usableH }] : [],
+    freeRects: [{ x: usableX, y: usableY, w: usableW, h: usableH }],
+    cuts: [],
     efficiency: 0,
     waste: 100,
     usefulOffcutsCount: 0,
   });
-
-  if (pieces.length > 0 && usableW > 0 && usableH > 0) {
-    boards.push(createBoard(1));
-  }
-
-  let totalLinearCuts = 0;
 
   for (const piece of pieces) {
     let placed = false;
@@ -119,9 +244,8 @@ const runSinglePass = (
       for (let i = 0; i < board.freeRects.length; i++) {
         const rect = board.freeRects[i];
 
-        // 1. Orientación normal
         if (fits(piece.w, piece.h, rect)) {
-          const waste = (rect.w * rect.h) - (piece.w * piece.h);
+          const waste = rect.w * rect.h - piece.w * piece.h;
           if (waste < minWaste) {
             minWaste = waste;
             bestRectIndex = i;
@@ -129,98 +253,29 @@ const runSinglePass = (
           }
         }
 
-        // 2. Orientación rotada (SOLO si la pieza permite rotar por veta)
-        if (piece.canRotate && piece.w !== piece.h) {
-          if (fits(piece.h, piece.w, rect)) {
-            const waste = (rect.w * rect.h) - (piece.h * piece.w);
-            if (waste < minWaste) {
-              minWaste = waste;
-              bestRectIndex = i;
-              bestRotated = true;
-            }
+        if (piece.canRotate && piece.w !== piece.h && fits(piece.h, piece.w, rect)) {
+          const waste = rect.w * rect.h - piece.h * piece.w;
+          if (waste < minWaste) {
+            minWaste = waste;
+            bestRectIndex = i;
+            bestRotated = true;
           }
         }
       }
 
       if (bestRectIndex !== -1) {
-        const rect = board.freeRects[bestRectIndex];
         const placedW = bestRotated ? piece.h : piece.w;
         const placedH = bestRotated ? piece.w : piece.h;
-
-        board.placedPieces.push({
-          x: rect.x,
-          y: rect.y,
-          w: placedW,
-          h: placedH,
-          id: piece.id,
-          originalId: piece.originalId,
-          name: piece.name,
-          color: piece.color,
-          label: piece.label,
-          isRotated: bestRotated,
-        });
-
-        totalLinearCuts += (placedW + placedH) / 1000;
-
-        board.freeRects.splice(bestRectIndex, 1);
-
-        const actualPlacedW = placedW + kerf;
-        const actualPlacedH = placedH + kerf;
-
-        const freeW = rect.w - actualPlacedW;
-        const freeH = rect.h - actualPlacedH;
-
-        let newRects: Rect[] = [];
-
-        // División guillotina de zonas libres restantes
-        if (freeW < freeH) {
-          if (rect.h - actualPlacedH > 0) {
-            newRects.push({
-              x: rect.x,
-              y: rect.y + actualPlacedH,
-              w: rect.w,
-              h: rect.h - actualPlacedH,
-            });
-          }
-          if (rect.w - actualPlacedW > 0) {
-            newRects.push({
-              x: rect.x + actualPlacedW,
-              y: rect.y,
-              w: rect.w - actualPlacedW,
-              h: actualPlacedH,
-            });
-          }
-        } else {
-          if (rect.w - actualPlacedW > 0) {
-            newRects.push({
-              x: rect.x + actualPlacedW,
-              y: rect.y,
-              w: rect.w - actualPlacedW,
-              h: rect.h,
-            });
-          }
-          if (rect.h - actualPlacedH > 0) {
-            newRects.push({
-              x: rect.x,
-              y: rect.y + actualPlacedH,
-              w: actualPlacedW,
-              h: rect.h - actualPlacedH,
-            });
-          }
-        }
-
-        newRects = newRects.filter((r) => r.w > 0 && r.h > 0);
-        board.freeRects.push(...newRects);
-
+        placeAndSplitGuillotine(board, bestRectIndex, piece, placedW, placedH, bestRotated, safeKerf);
         placed = true;
         break;
       }
     }
 
     if (!placed) {
-      // Intentar colocar en un nuevo tablero
-      const fitsNormal = piece.w <= usableW && piece.h <= usableH;
-      const fitsRotated = piece.canRotate && piece.h <= usableW && piece.w <= usableH;
+      const fitsNormal = usableW > 0 && usableH > 0 && piece.w <= usableW && piece.h <= usableH;
+      const fitsRotated =
+        usableW > 0 && usableH > 0 && piece.canRotate && piece.h <= usableW && piece.w <= usableH;
 
       if (!fitsNormal && !fitsRotated) {
         unplaced.push({
@@ -240,85 +295,19 @@ const runSinglePass = (
       const useRotated = !fitsNormal && fitsRotated;
       const placedW = useRotated ? piece.h : piece.w;
       const placedH = useRotated ? piece.w : piece.h;
-
-      newBoard.placedPieces.push({
-        x: usableX,
-        y: usableY,
-        w: placedW,
-        h: placedH,
-        id: piece.id,
-        originalId: piece.originalId,
-        name: piece.name,
-        color: piece.color,
-        label: piece.label,
-        isRotated: useRotated,
-      });
-
-      totalLinearCuts += (placedW + placedH) / 1000;
-
-      newBoard.freeRects = [];
-      const actualPlacedW = placedW + kerf;
-      const actualPlacedH = placedH + kerf;
-
-      const freeW = usableW - actualPlacedW;
-      const freeH = usableH - actualPlacedH;
-
-      if (freeW < freeH) {
-        if (usableH - actualPlacedH > 0) {
-          newBoard.freeRects.push({
-            x: usableX,
-            y: usableY + actualPlacedH,
-            w: usableW,
-            h: usableH - actualPlacedH,
-          });
-        }
-        if (usableW - actualPlacedW > 0) {
-          newBoard.freeRects.push({
-            x: usableX + actualPlacedW,
-            y: usableY,
-            w: usableW - actualPlacedW,
-            h: actualPlacedH,
-          });
-        }
-      } else {
-        if (usableW - actualPlacedW > 0) {
-          newBoard.freeRects.push({
-            x: usableX + actualPlacedW,
-            y: usableY,
-            w: usableW - actualPlacedW,
-            h: usableH,
-          });
-        }
-        if (usableH - actualPlacedH > 0) {
-          newBoard.freeRects.push({
-            x: usableX,
-            y: usableY + actualPlacedH,
-            w: actualPlacedW,
-            h: usableH - actualPlacedH,
-          });
-        }
-      }
-
-      newBoard.freeRects = newBoard.freeRects.filter((r) => r.w > 0 && r.h > 0);
+      placeAndSplitGuillotine(newBoard, 0, piece, placedW, placedH, useRotated, safeKerf);
     }
   }
 
-  // Métricas por tablero
   boards.forEach((b) => {
     const usedArea = b.placedPieces.reduce((acc, p) => acc + p.w * p.h, 0);
     const totalArea = b.width * b.height;
     b.efficiency = totalArea > 0 ? (usedArea / totalArea) * 100 : 0;
     b.waste = 100 - b.efficiency;
-
-    // Retazos útiles: piezas sobrantes mayores a 300x300mm
     b.usefulOffcutsCount = b.freeRects.filter((r) => r.w >= 300 && r.h >= 300).length;
   });
 
-  return {
-    boards,
-    unplaced,
-    totalLinearCuts,
-  };
+  return { boards, unplaced };
 };
 
 export const optimizeCuts = (
@@ -338,10 +327,9 @@ export const optimizeCuts = (
         h: p.height,
         id: `${p.id}-${i}`,
         originalId: p.id,
-        name: p.name || `Pieza #${idx + 1}`,
+        name: p.name || `#${idx + 1}`,
         color: p.color || generatePieceColor(idx),
-        label: `${p.width} × ${p.height}`,
-        canRotate: p.canRotate !== false, // Por defecto rota libremente a menos que se restrinja
+        canRotate: p.canRotate !== false,
       });
     }
   });
@@ -354,46 +342,49 @@ export const optimizeCuts = (
       totalWaste: 0,
       unplacedPieces: [],
       strategyUsed: 'none',
-      strategyLabel: 'Sin piezas válidas',
-      totalLinearCuts: 0,
+      placedPartsCount: 0,
       totalPartsCount: 0,
     };
   }
 
-  // MULTI-PASS OPTIMIZER:
-  // Ejecutamos las 5 heurísticas de ordenamiento y comparamos las soluciones
+  const strategiesToRun =
+    settings.strategy && settings.strategy !== 'auto'
+      ? STRATEGY_DEFINITIONS.filter((s) => s.id === settings.strategy)
+      : STRATEGY_DEFINITIONS;
+
   let bestSolution: {
     boards: Board[];
     unplaced: Piece[];
-    strategyId: string;
-    strategyLabel: string;
-    totalLinearCuts: number;
+    strategyId: OptimizationStrategy;
     score: number;
   } | null = null;
 
-  for (const strategy of STRATEGY_DEFINITIONS) {
+  for (const strategy of strategiesToRun) {
     const outcome = runSinglePass(allPieces, settings, strategy.sorter);
+    const avgEfficiency =
+      outcome.boards.length > 0
+        ? outcome.boards.reduce((acc, b) => acc + b.efficiency, 0) / outcome.boards.length
+        : 0;
 
-    // Score de calidad:
-    // 1. Penalización máxima por piezas que no entraron
-    // 2. Penalización por cantidad de tableros
-    // 3. Recompensa por eficiencia promedio
-    // 4. Bonificación si la última placa queda con retazo más compacto (menor waste disperso)
-    const avgEfficiency = outcome.boards.length > 0
-      ? outcome.boards.reduce((acc, b) => acc + b.efficiency, 0) / outcome.boards.length
+    // Prefer: 1) fewest unplaced parts, 2) fewest boards, 3) highest efficiency,
+    // 4) largest single offcut area on the last board (compact remainder)
+    const lastBoard = outcome.boards[outcome.boards.length - 1];
+    const maxLastOffcut = lastBoard
+      ? Math.max(0, ...lastBoard.freeRects.map((r) => r.w * r.h))
       : 0;
+    const boardArea = Math.max(1, settings.boardWidth * settings.boardHeight);
 
-    const unplacedPenalty = outcome.unplaced.length * 100000;
-    const boardPenalty = outcome.boards.length * 1000;
-    const score = (avgEfficiency * 10) - boardPenalty - unplacedPenalty;
+    const score =
+      avgEfficiency * 10 +
+      (maxLastOffcut / boardArea) * 5 -
+      outcome.boards.length * 1000 -
+      outcome.unplaced.length * 100000;
 
     if (!bestSolution || score > bestSolution.score) {
       bestSolution = {
         boards: outcome.boards,
         unplaced: outcome.unplaced,
         strategyId: strategy.id,
-        strategyLabel: strategy.label,
-        totalLinearCuts: outcome.totalLinearCuts,
         score,
       };
     }
@@ -401,9 +392,11 @@ export const optimizeCuts = (
 
   const winner = bestSolution!;
   const boardsCount = winner.boards.length;
-  const totalEfficiency = boardsCount > 0
-    ? winner.boards.reduce((acc, b) => acc + b.efficiency, 0) / boardsCount
-    : 0;
+  const totalEfficiency =
+    boardsCount > 0
+      ? winner.boards.reduce((acc, b) => acc + b.efficiency, 0) / boardsCount
+      : 0;
+  const placedPartsCount = winner.boards.reduce((acc, b) => acc + b.placedPieces.length, 0);
 
   return {
     boards: winner.boards,
@@ -412,8 +405,7 @@ export const optimizeCuts = (
     totalWaste: boardsCount > 0 ? 100 - totalEfficiency : 0,
     unplacedPieces: winner.unplaced,
     strategyUsed: winner.strategyId,
-    strategyLabel: winner.strategyLabel,
-    totalLinearCuts: Math.round(winner.totalLinearCuts * 10) / 10,
+    placedPartsCount,
     totalPartsCount,
   };
 };

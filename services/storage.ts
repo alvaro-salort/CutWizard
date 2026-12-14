@@ -1,9 +1,10 @@
-import { Piece, Settings } from '../types';
+import { Piece, Settings, Language, StrategyPreference } from '../types';
 
 const STORAGE_KEYS = {
   PIECES: 'cutwizard_pieces_v2',
   SETTINGS: 'cutwizard_settings_v2',
   THEME: 'cutwizard_theme_v2',
+  LANG: 'cutwizard_lang_v2',
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -11,7 +12,8 @@ export const DEFAULT_SETTINGS: Settings = {
   boardHeight: 1220,
   kerf: 3,
   trimMargin: 10,
-  enableTrimMargin: false, // Desactivado por defecto
+  enableTrimMargin: false,
+  strategy: 'auto',
 };
 
 export const DEFAULT_PIECES: Piece[] = [
@@ -22,17 +24,36 @@ export const DEFAULT_PIECES: Piece[] = [
   { id: '5', name: 'Frente Cajón', width: 860, height: 180, quantity: 2, canRotate: false },
 ];
 
+const finiteOr = (val: unknown, fallback: number, min = 0): number => {
+  const n = typeof val === 'number' || typeof val === 'string' ? Number(val) : NaN;
+  return Number.isFinite(n) && n >= min ? n : fallback;
+};
+
+const VALID_STRATEGIES: StrategyPreference[] = [
+  'auto',
+  'area-desc',
+  'max-dimension-desc',
+  'height-desc',
+  'width-desc',
+  'perimeter-desc',
+];
+
 export const loadStoredSettings = (): Settings => {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw);
+    const strategy = VALID_STRATEGIES.includes(parsed.strategy)
+      ? (parsed.strategy as StrategyPreference)
+      : DEFAULT_SETTINGS.strategy;
+
     return {
-      boardWidth: Number(parsed.boardWidth) || DEFAULT_SETTINGS.boardWidth,
-      boardHeight: Number(parsed.boardHeight) || DEFAULT_SETTINGS.boardHeight,
-      kerf: Number(parsed.kerf) ?? DEFAULT_SETTINGS.kerf,
-      trimMargin: Number(parsed.trimMargin) ?? DEFAULT_SETTINGS.trimMargin,
+      boardWidth: finiteOr(parsed.boardWidth, DEFAULT_SETTINGS.boardWidth, 1),
+      boardHeight: finiteOr(parsed.boardHeight, DEFAULT_SETTINGS.boardHeight, 1),
+      kerf: finiteOr(parsed.kerf, DEFAULT_SETTINGS.kerf, 0),
+      trimMargin: finiteOr(parsed.trimMargin, DEFAULT_SETTINGS.trimMargin, 0),
       enableTrimMargin: Boolean(parsed.enableTrimMargin),
+      strategy,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -43,22 +64,22 @@ export const saveStoredSettings = (settings: Settings): void => {
   try {
     localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
   } catch {
-    // Ignorar si hay problemas de cuota o modo incógnito
+    // Ignore storage quota or private mode errors
   }
 };
 
 export const loadStoredPieces = (): Piece[] => {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.PIECES);
-    if (!raw) return DEFAULT_PIECES;
+    if (raw === null) return DEFAULT_PIECES;
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_PIECES;
+    if (!Array.isArray(parsed)) return DEFAULT_PIECES;
     return parsed.map((p, idx) => ({
       id: p.id || String(idx + 1),
       name: p.name || `Pieza ${idx + 1}`,
-      width: Number(p.width) || 0,
-      height: Number(p.height) || 0,
-      quantity: Math.max(1, Number(p.quantity) || 1),
+      width: finiteOr(p.width, 0, 0),
+      height: finiteOr(p.height, 0, 0),
+      quantity: Math.max(1, finiteOr(p.quantity, 1, 1)),
       canRotate: p.canRotate !== false,
       color: p.color,
     }));
@@ -71,7 +92,7 @@ export const saveStoredPieces = (pieces: Piece[]): void => {
   try {
     localStorage.setItem(STORAGE_KEYS.PIECES, JSON.stringify(pieces));
   } catch {
-    // Ignorar si storage falla
+    // Ignore storage errors
   }
 };
 
@@ -81,7 +102,6 @@ export const loadStoredDarkMode = (): boolean => {
     if (raw !== null) {
       return raw === 'dark';
     }
-    // Detectar preferencia del sistema operativo si no está seteado
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   } catch {
     return false;
@@ -92,6 +112,24 @@ export const saveStoredDarkMode = (isDark: boolean): void => {
   try {
     localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
   } catch {
-    // Ignorar
+    // Ignore
+  }
+};
+
+export const loadStoredLanguage = (): Language => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.LANG);
+    if (raw === 'en' || raw === 'es') return raw;
+    return 'es';
+  } catch {
+    return 'es';
+  }
+};
+
+export const saveStoredLanguage = (lang: Language): void => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.LANG, lang);
+  } catch {
+    // Ignore
   }
 };

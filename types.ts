@@ -1,3 +1,5 @@
+export type Language = 'es' | 'en';
+
 export interface Piece {
   id: string;
   name?: string;
@@ -5,8 +7,7 @@ export interface Piece {
   height: number;
   quantity: number;
   color?: string;
-  label?: string;
-  canRotate: boolean; // Control de veta: si es false, no puede girar 90º
+  canRotate: boolean; // Grain control: if false, piece cannot rotate 90°
 }
 
 export interface Rect {
@@ -19,10 +20,24 @@ export interface Rect {
 export interface PlacedPiece extends Rect {
   id: string;
   originalId: string;
+  partNumber: number;
   name?: string;
   color: string;
-  label: string;
   isRotated: boolean;
+}
+
+export interface GuillotineCut {
+  step: number;
+  orientation: 'H' | 'V';
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  cutSize: number; // Distance from sub-panel edge (fence setting)
+  cutLength: number; // Length of the through-cut across the sub-panel
+  panelW: number;
+  panelH: number;
+  pieceName?: string;
 }
 
 export interface Board {
@@ -32,9 +47,10 @@ export interface Board {
   trimMargin: number;
   placedPieces: PlacedPiece[];
   freeRects: Rect[];
+  cuts: GuillotineCut[];
   efficiency: number;
   waste: number;
-  usefulOffcutsCount?: number;
+  usefulOffcutsCount: number;
 }
 
 export type OptimizationStrategy =
@@ -44,15 +60,16 @@ export type OptimizationStrategy =
   | 'width-desc'
   | 'perimeter-desc';
 
+export type StrategyPreference = 'auto' | OptimizationStrategy;
+
 export interface OptimizationResult {
   boards: Board[];
   totalBoards: number;
   totalEfficiency: number;
   totalWaste: number;
   unplacedPieces: Piece[];
-  strategyUsed: string;
-  strategyLabel: string;
-  totalLinearCuts: number; // en metros
+  strategyUsed: OptimizationStrategy | 'none';
+  placedPartsCount: number;
   totalPartsCount: number;
 }
 
@@ -61,12 +78,14 @@ export interface Settings {
   boardHeight: number;
   kerf: number;
   trimMargin: number;
-  enableTrimMargin?: boolean;
+  enableTrimMargin: boolean;
+  strategy: StrategyPreference;
 }
 
 export interface BoardPreset {
   id: string;
-  name: string;
+  nameEs: string;
+  nameEn: string;
   width: number;
   height: number;
   description: string;
