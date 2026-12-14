@@ -31,7 +31,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <img
             src="/favicon.svg"
             alt="CutWizard Logo"
-            className="w-9 h-9 object-contain select-none flex-shrink-0"
+            className="w-10 h-10 object-contain select-none flex-shrink-0"
           />
           <div className="min-w-0">
             <h1 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white leading-tight">
