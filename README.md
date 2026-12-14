@@ -1,3 +1,7 @@
+<p align="center">
+  <img width="1200" height="480" alt="CutWizard Banner" src="https://github.com/user-attachments/assets/31b80903-ecf2-4168-9cf1-1034aea75eb8" />
+</p>
+
 # CutWizard
 
 ![React](https://img.shields.io/badge/React-19-blue?style=flat-square&logo=react)
