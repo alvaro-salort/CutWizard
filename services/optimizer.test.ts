@@ -105,4 +105,66 @@ describe('optimizeCuts', () => {
     expect(optimizeCuts(exact, { ...baseSettings, enableTrimMargin: false }).totalBoards).toBe(1);
     expect(optimizeCuts(exact, { ...baseSettings, enableTrimMargin: true }).totalBoards).toBe(0);
   });
+
+  it('minimizes cuts and avoids fragmented mid-board gaps on the default cabinet cut list', () => {
+    const cabinetPieces: Piece[] = [
+      { id: '1', name: 'Lateral Izquierdo', width: 600, height: 750, quantity: 2, canRotate: false },
+      { id: '2', name: 'Puerta Principal', width: 450, height: 750, quantity: 2, canRotate: false },
+      { id: '3', name: 'Tapa Superior', width: 900, height: 600, quantity: 1, canRotate: true },
+      { id: '4', name: 'Estantes Interiores', width: 864, height: 550, quantity: 3, canRotate: true },
+      { id: '5', name: 'Frente Cajón', width: 860, height: 180, quantity: 2, canRotate: false },
+    ];
+    const res = optimizeCuts(cabinetPieces, baseSettings);
+
+    expect(res.totalBoards).toBe(2);
+    expect(res.placedPartsCount).toBe(10);
+    expect(res.unplacedPieces).toHaveLength(0);
+
+    const totalCuts = res.boards.reduce((acc, b) => acc + b.cuts.length, 0);
+    expect(totalCuts).toBeLessThanOrEqual(16);
+
+    const maxOffcutArea = Math.max(
+      ...res.boards.flatMap((b) => b.freeRects.map((r) => r.w * r.h))
+    );
+    expect(maxOffcutArea).toBeGreaterThanOrEqual(2440 * 467);
+  });
+
+  it('uses leftover offcuts and mixed stock before opening extra full sheets', () => {
+    const pieces: Piece[] = [
+      { id: 'big', name: 'Panel', width: 2000, height: 800, quantity: 1, canRotate: false },
+      { id: 'small', name: 'Estante', width: 900, height: 500, quantity: 1, canRotate: true },
+    ];
+    const mixedSettings: Settings = {
+      ...baseSettings,
+      extraStocks: [{ id: 's1', width: 1000, height: 600, quantity: 1 }],
+    };
+
+    const res = optimizeCuts(pieces, mixedSettings);
+    expect(res.totalBoards).toBe(2);
+    expect(res.placedPartsCount).toBe(2);
+    expect(res.unplacedPieces).toHaveLength(0);
+
+    const sizes = res.boards.map((b) => `${b.width}x${b.height}`).sort();
+    expect(sizes).toEqual(['1000x600', '2440x1220']);
+
+    // Area-weighted yield across 2440x1220 and 1000x600
+    const expectedUsed = 2000 * 800 + 900 * 500;
+    const expectedArea = 2440 * 1220 + 1000 * 600;
+    expect(res.totalEfficiency).toBeCloseTo((expectedUsed / expectedArea) * 100, 2);
+  });
+
+  it('prefers an available smaller offcut when all parts fit inside it', () => {
+    const pieces: Piece[] = [
+      { id: 'p1', name: 'Tapa', width: 900, height: 500, quantity: 1, canRotate: true },
+    ];
+    const mixedSettings: Settings = {
+      ...baseSettings,
+      extraStocks: [{ id: 'offcut', width: 1000, height: 600, quantity: 1 }],
+    };
+
+    const res = optimizeCuts(pieces, mixedSettings);
+    expect(res.totalBoards).toBe(1);
+    expect(res.boards[0].width).toBe(1000);
+    expect(res.boards[0].height).toBe(600);
+  });
 });

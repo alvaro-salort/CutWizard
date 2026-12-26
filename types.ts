@@ -73,6 +73,13 @@ export interface OptimizationResult {
   totalPartsCount: number;
 }
 
+export interface StockSheet {
+  id: string;
+  width: number;
+  height: number;
+  quantity: number;
+}
+
 export interface Settings {
   boardWidth: number;
   boardHeight: number;
@@ -80,6 +87,7 @@ export interface Settings {
   trimMargin: number;
   enableTrimMargin: boolean;
   strategy: StrategyPreference;
+  extraStocks?: StockSheet[];
 }
 
 export interface BoardPreset {

@@ -1,4 +1,4 @@
-import { Piece, Settings, Language, StrategyPreference } from '../types';
+import { Piece, Settings, Language, StrategyPreference, StockSheet } from '../types';
 
 const STORAGE_KEYS = {
   PIECES: 'cutwizard_pieces_v2',
@@ -47,6 +47,17 @@ export const loadStoredSettings = (): Settings => {
       ? (parsed.strategy as StrategyPreference)
       : DEFAULT_SETTINGS.strategy;
 
+    const extraStocks: StockSheet[] = Array.isArray(parsed.extraStocks)
+      ? parsed.extraStocks
+          .filter((s: unknown): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+          .map((s, idx) => ({
+            id: typeof s.id === 'string' && s.id ? s.id : `stock-${idx + 1}`,
+            width: finiteOr(s.width, 1000, 1),
+            height: finiteOr(s.height, 600, 1),
+            quantity: Math.max(1, finiteOr(s.quantity, 1, 1)),
+          }))
+      : [];
+
     return {
       boardWidth: finiteOr(parsed.boardWidth, DEFAULT_SETTINGS.boardWidth, 1),
       boardHeight: finiteOr(parsed.boardHeight, DEFAULT_SETTINGS.boardHeight, 1),
@@ -54,6 +65,7 @@ export const loadStoredSettings = (): Settings => {
       trimMargin: finiteOr(parsed.trimMargin, DEFAULT_SETTINGS.trimMargin, 0),
       enableTrimMargin: Boolean(parsed.enableTrimMargin),
       strategy,
+      extraStocks,
     };
   } catch {
     return DEFAULT_SETTINGS;
