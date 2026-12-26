@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ZoomIn,
   ZoomOut,
@@ -7,9 +7,13 @@ import {
   Scissors,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  Play,
 } from 'lucide-react';
-import { Board, PlacedPiece, Language } from '../types';
+import { Board, PlacedPiece, GuillotineCut, Rect, Language } from '../types';
 import { TRANSLATIONS } from '../services/i18n';
+import { Card, CardHeader, Button, IconButton } from './ui';
 
 interface VisualizerProps {
   board: Board;
@@ -17,7 +21,16 @@ interface VisualizerProps {
   lang: Language;
   hoveredPieceId: string | null;
   onHoverPiece: (id: string | null) => void;
+  lockedPieceIds?: Set<string>;
 }
+
+const CUTS_PREVIEW_LIMIT = 12;
+
+const fitText = (text: string, maxChars: number): string => {
+  if (maxChars <= 1) return '';
+  if (text.length <= maxChars) return text;
+  return `${text.slice(0, Math.max(1, maxChars - 1))}…`;
+};
 
 export const Visualizer: React.FC<VisualizerProps> = ({
   board,
@@ -25,6 +38,7 @@ export const Visualizer: React.FC<VisualizerProps> = ({
   lang,
   hoveredPieceId,
   onHoverPiece,
+  lockedPieceIds,
 }) => {
   const t = TRANSLATIONS[lang];
   const { width, height, placedPieces, freeRects, cuts, trimMargin = 0 } = board;
@@ -35,8 +49,41 @@ export const Visualizer: React.FC<VisualizerProps> = ({
   const [startPan, setStartPan] = useState({ x: 0, y: 0 });
   const [activePiece, setActivePiece] = useState<PlacedPiece | null>(null);
   const [showCutLines, setShowCutLines] = useState(true);
+  const [viewRotated, setViewRotated] = useState(false);
   const [hoveredCutStep, setHoveredCutStep] = useState<number | null>(null);
-  const [sequenceExpanded, setSequenceExpanded] = useState(true);
+  const [activeCutStep, setActiveCutStep] = useState<number | null>(null);
+  const [sequenceExpanded, setSequenceExpanded] = useState(false);
+  const [showAllCuts, setShowAllCuts] = useState(false);
+
+  useEffect(() => {
+    if (activeCutStep !== null && activeCutStep > cuts.length) {
+      setActiveCutStep(cuts.length > 0 ? cuts.length : null);
+    }
+  }, [cuts.length, activeCutStep]);
+
+  const usefulOffcuts = freeRects
+    .filter((r) => r.w >= 300 && r.h >= 300)
+    .sort((a, b) => b.w * b.h - a.w * a.h);
+
+  const viewW = viewRotated ? height : width;
+  const viewH = viewRotated ? width : height;
+
+  const mapRect = <T extends Rect>(r: T): T =>
+    viewRotated
+      ? { ...r, x: height - (r.y + r.h), y: r.x, w: r.h, h: r.w }
+      : r;
+
+  const mapCut = (c: GuillotineCut): GuillotineCut =>
+    viewRotated
+      ? {
+          ...c,
+          x1: height - c.y1,
+          y1: c.x1,
+          x2: height - c.y2,
+          y2: c.x2,
+          orientation: c.orientation === 'H' ? 'V' : 'H',
+        }
+      : c;
 
   const handleZoomIn = () =>
     setZoom((z) => Math.min(4, Math.round((z + 0.25) * 100) / 100));
@@ -49,6 +96,13 @@ export const Visualizer: React.FC<VisualizerProps> = ({
   const handleResetZoom = () => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
+  };
+
+  const handleStartGuided = () => {
+    if (cuts.length === 0) return;
+    setShowCutLines(true);
+    setSequenceExpanded(true);
+    setActiveCutStep(1);
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -69,227 +123,319 @@ export const Visualizer: React.FC<VisualizerProps> = ({
     setIsPanning(false);
   };
 
-  const maxDim = Math.max(width, height);
+  const maxDim = Math.max(viewW, viewH);
   const baseFontSize = Math.max(16, Math.round(maxDim / 55));
   const strokeWidth = Math.max(1, Math.round(maxDim / 1000));
+  const textColor = darkMode ? '#f8fafc' : '#0f172a';
+  const bgBadge = darkMode ? 'rgba(15, 23, 42, 0.8)' : 'rgba(255, 255, 255, 0.9)';
+  const grainStroke = darkMode ? '#ffffff' : '#0f172a';
 
-  const renderDimensions = (
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    partNumber?: number,
-    pieceName?: string
-  ) => {
-    const showW = w > baseFontSize * 2.2;
-    const showH = h > baseFontSize * 2.2;
-    const showCenterLabel =
-      partNumber !== undefined && w > baseFontSize * 3.5 && h > baseFontSize * 3.5;
+  const highlightedCutStep = hoveredCutStep ?? activeCutStep;
+  const activeCut = activeCutStep !== null ? cuts.find((c) => c.step === activeCutStep) || null : null;
 
-    if (!showW && !showH && !showCenterLabel) return null;
+  const renderPieceLabels = (p: PlacedPiece) => {
+    const { x, y, w, h, partNumber, name } = p;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const isVertical = h > w;
+    const longSide = Math.max(w, h);
+    const shortSide = Math.min(w, h);
+    const rawName = name?.trim() || '';
+    const baseLabel = rawName ? `#${partNumber} ${rawName}` : `#${partNumber}`;
+    const dimsText = `${Math.round(w)}×${Math.round(h)}`;
 
-    const textColor = darkMode ? '#f8fafc' : '#0f172a';
-    const bgBadge = darkMode ? 'rgba(15, 23, 42, 0.78)' : 'rgba(255, 255, 255, 0.88)';
+    if (shortSide < baseFontSize * 1.8 || longSide < baseFontSize * 2.4) {
+      if (shortSide < baseFontSize * 0.95 || longSide < baseFontSize * 1.2) return null;
+      const tinyFont = Math.min(baseFontSize * 0.68, shortSide * 0.5);
+      const pillText = `#${partNumber}`;
+      const pillW = Math.min(w * 0.88, pillText.length * tinyFont * 0.62 + tinyFont * 0.8);
+      const pillH = tinyFont * 1.45;
+      return (
+        <g className="pointer-events-none select-none">
+          <rect
+            x={cx - pillW / 2}
+            y={cy - pillH / 2}
+            width={pillW}
+            height={pillH}
+            rx={4}
+            fill={bgBadge}
+          />
+          <text
+            x={cx}
+            y={cy}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={tinyFont}
+            fontWeight="700"
+            fill={textColor}
+          >
+            {pillText}
+          </text>
+        </g>
+      );
+    }
 
-    const shortName = pieceName
-      ? pieceName.length > 14
-        ? `${pieceName.slice(0, 13)}…`
-        : pieceName
-      : '';
-    const centerText = shortName ? `#${partNumber} ${shortName}` : `#${partNumber}`;
+    if (shortSide < baseFontSize * 4.6 || longSide < baseFontSize * 5.0) {
+      const stripFont = Math.min(baseFontSize * 0.76, shortSide * 0.42);
+      const safeSpan = longSide * 0.88;
+      const maxChars = Math.max(3, Math.floor(safeSpan / (stripFont * 0.54)));
+
+      const fullWithDims = `${baseLabel} (${dimsText})`;
+      const numberWithDims = `#${partNumber} (${dimsText})`;
+      let display = fullWithDims;
+      if (fullWithDims.length > maxChars) {
+        const availableNameChars = maxChars - numberWithDims.length - 1;
+        if (rawName && availableNameChars >= 5) {
+          display = `#${partNumber} ${fitText(rawName, availableNameChars)} (${dimsText})`;
+        } else if (numberWithDims.length <= maxChars) {
+          display = numberWithDims;
+        } else {
+          display = `#${partNumber}`;
+        }
+      }
+
+      const pillW = Math.min(safeSpan, display.length * stripFont * 0.55 + stripFont * 0.9);
+      const pillH = stripFont * 1.55;
+
+      return (
+        <g
+          className="pointer-events-none select-none"
+          transform={isVertical ? `rotate(-90, ${cx}, ${cy})` : undefined}
+        >
+          <rect
+            x={cx - pillW / 2}
+            y={cy - pillH / 2}
+            width={pillW}
+            height={pillH}
+            rx={5}
+            fill={bgBadge}
+          />
+          <text
+            x={cx}
+            y={cy}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={stripFont}
+            fontWeight="700"
+            fill={textColor}
+          >
+            {display}
+          </text>
+        </g>
+      );
+    }
+
+    const dimFont = baseFontSize * 0.8;
+    const dimPillH = baseFontSize * 1.08;
+    const wText = String(Math.round(w));
+    const hText = String(Math.round(h));
+    const wPillW = wText.length * dimFont * 0.65 + dimFont * 0.6;
+    const hPillH = hText.length * dimFont * 0.65 + dimFont * 0.6;
+
+    const centerFont = baseFontSize * 0.78;
+    const safeSpan = (isVertical ? h : w) - baseFontSize * 3.1;
+    const maxChars = Math.max(4, Math.floor((safeSpan * 0.9) / (centerFont * 0.54)));
+    const centerLabel = fitText(baseLabel, maxChars);
+    const centerPillW = Math.min(
+      safeSpan,
+      centerLabel.length * centerFont * 0.55 + centerFont * 0.95
+    );
+    const centerPillH = centerFont * 1.58;
 
     return (
       <g className="pointer-events-none select-none">
-        {showW && (
-          <g>
-            <rect
-              x={x + w / 2 - String(Math.round(w)).length * baseFontSize * 0.32}
-              y={y + baseFontSize * 0.25}
-              width={String(Math.round(w)).length * baseFontSize * 0.64}
-              height={baseFontSize * 1.05}
-              rx={4}
-              fill={bgBadge}
-            />
-            <text
-              x={x + w / 2}
-              y={y + baseFontSize * 1.02}
-              textAnchor="middle"
-              fontSize={baseFontSize * 0.82}
-              fontWeight="600"
-              fill={textColor}
-            >
-              {Math.round(w)}
-            </text>
-          </g>
-        )}
-        {showH && (
-          <g>
-            <rect
-              x={x + baseFontSize * 0.2}
-              y={y + h / 2 - String(Math.round(h)).length * baseFontSize * 0.32}
-              width={baseFontSize * 1.05}
-              height={String(Math.round(h)).length * baseFontSize * 0.64}
-              rx={4}
-              fill={bgBadge}
-            />
-            <text
-              x={x + baseFontSize * 0.72}
-              y={y + h / 2}
-              textAnchor="middle"
-              fontSize={baseFontSize * 0.82}
-              fontWeight="600"
-              fill={textColor}
-              transform={`rotate(-90, ${x + baseFontSize * 0.72}, ${y + h / 2})`}
-            >
-              {Math.round(h)}
-            </text>
-          </g>
-        )}
-        {showCenterLabel && (
-          <g>
-            <rect
-              x={x + w / 2 - Math.min(w * 0.42, centerText.length * baseFontSize * 0.28)}
-              y={y + h / 2 - baseFontSize * 0.62}
-              width={Math.min(w * 0.84, centerText.length * baseFontSize * 0.56)}
-              height={baseFontSize * 1.2}
-              rx={6}
-              fill={bgBadge}
-            />
-            <text
-              x={x + w / 2}
-              y={y + h / 2 + baseFontSize * 0.25}
-              textAnchor="middle"
-              fontSize={baseFontSize * 0.78}
-              fontWeight="700"
-              fill={textColor}
-            >
-              {centerText}
-            </text>
-          </g>
-        )}
+        <rect
+          x={cx - wPillW / 2}
+          y={y + baseFontSize * 0.25}
+          width={wPillW}
+          height={dimPillH}
+          rx={4}
+          fill={bgBadge}
+        />
+        <text
+          x={cx}
+          y={y + baseFontSize * 0.25 + dimPillH / 2}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={dimFont}
+          fontWeight="600"
+          fill={textColor}
+        >
+          {wText}
+        </text>
+
+        <rect
+          x={x + baseFontSize * 0.25}
+          y={cy - hPillH / 2}
+          width={dimPillH}
+          height={hPillH}
+          rx={4}
+          fill={bgBadge}
+        />
+        <text
+          x={x + baseFontSize * 0.25 + dimPillH / 2}
+          y={cy}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={dimFont}
+          fontWeight="600"
+          fill={textColor}
+          transform={`rotate(-90, ${x + baseFontSize * 0.25 + dimPillH / 2}, ${cy})`}
+        >
+          {hText}
+        </text>
+
+        <g transform={isVertical ? `rotate(-90, ${cx}, ${cy})` : undefined}>
+          <rect
+            x={cx - centerPillW / 2}
+            y={cy - centerPillH / 2}
+            width={centerPillW}
+            height={centerPillH}
+            rx={6}
+            fill={bgBadge}
+          />
+          <text
+            x={cx}
+            y={cy}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={centerFont}
+            fontWeight="700"
+            fill={textColor}
+          >
+            {centerLabel}
+          </text>
+        </g>
       </g>
     );
   };
 
+  const renderOffcutLabel = (x: number, y: number, w: number, h: number) => {
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const isVertical = h > w * 1.35 && w < baseFontSize * 6;
+    const fontSize = Math.min(baseFontSize * 0.82, Math.min(w, h) * 0.22);
+    const label = `${Math.round(w)} × ${Math.round(h)}`;
+
+    return (
+      <text
+        x={cx}
+        y={cy}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={fontSize}
+        fontWeight="600"
+        fill={darkMode ? '#6ee7b7' : '#047857'}
+        opacity={0.9}
+        transform={isVertical ? `rotate(-90, ${cx}, ${cy})` : undefined}
+        className="pointer-events-none select-none"
+      >
+        {label}
+      </text>
+    );
+  };
+
+  const hasMoreCuts = cuts.length > CUTS_PREVIEW_LIMIT;
+
   return (
-    <div
-      className={`w-full rounded-2xl shadow-sm border p-3.5 sm:p-4 transition-colors duration-200 print:shadow-none print:border-gray-800 print:break-inside-avoid ${
-        darkMode
-          ? 'bg-gray-800/90 border-gray-700/80 text-gray-100'
-          : 'bg-white border-gray-200 text-gray-800'
-      }`}
-    >
-      {/* Top Board Bar */}
-      <div className="flex flex-wrap justify-between items-center mb-3 pb-2 border-b border-gray-100 dark:border-gray-700 gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-          <h3 className="text-sm font-bold uppercase tracking-wider text-gray-800 dark:text-gray-200">
-            {t.boardLabel} #{board.id}
-          </h3>
-          <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-750 text-gray-600 dark:text-gray-300">
-            {width} × {height} mm
-          </span>
-          {trimMargin > 0 && (
-            <span className="text-[11px] px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-              {t.trimBadge}: {trimMargin} mm
+    <Card className="p-3.5 sm:p-4 print:shadow-none print:border-gray-800 print:break-inside-avoid">
+      <CardHeader
+        as="h3"
+        title={`${t.boardLabel} #${board.id}`}
+        className="mb-3 pb-2.5"
+        meta={
+          <span className="inline-flex flex-wrap items-center gap-2.5">
+            <span>
+              {width} × {height} mm
             </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setShowCutLines((v) => !v)}
-            className={`no-print flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg border transition-colors ${
-              showCutLines
-                ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-900/30 dark:text-rose-300'
-                : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400'
-            }`}
-          >
-            <Scissors className="w-3 h-3" />
-            <span>{showCutLines ? t.hideCuts : t.showCuts}</span>
-          </button>
-
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-green-600 dark:text-green-400">
-            <span className="w-2 h-2 rounded-full bg-green-500"></span>
+            {trimMargin > 0 && (
+              <span className="text-amber-700 dark:text-amber-300">
+                {t.trimBadge} {trimMargin} mm
+              </span>
+            )}
+          </span>
+        }
+        actions={
+          <span className="text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
             {board.efficiency.toFixed(1)}% {t.usedLabel}
           </span>
-          <span className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-            <span className="w-2 h-2 rounded-full bg-gray-300 dark:bg-gray-600"></span>
-            {board.waste.toFixed(1)}% {t.freeLabel}
-          </span>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Responsive SVG Canvas: snug aspect-ratio container prevents empty mobile air */}
+      {/* Responsive SVG Canvas */}
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        className={`relative w-full rounded-xl border overflow-hidden select-none transition-colors duration-200 ${
+        className={`relative w-full rounded-xl overflow-hidden select-none transition-colors duration-200 bg-gray-100 dark:bg-gray-900 ${
           zoom > 1 ? 'cursor-grab active:cursor-grabbing touch-none' : 'touch-pan-y'
-        } ${darkMode ? 'bg-gray-900 border-gray-700' : 'bg-gray-100 border-gray-200'}`}
+        }`}
       >
-        {/* Floating Zoom Controls (stop pointer propagation so clicking doesn't pan) */}
+        {/* Floating Canvas Controls */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1 p-1 bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-xl shadow-md border border-gray-200 dark:border-gray-700 no-print"
+          className="absolute top-2.5 right-2.5 z-10 flex items-center gap-0.5 p-1 bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 no-print"
         >
-          <button
-            type="button"
-            onClick={handleZoomIn}
-            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 transition-colors"
-            title={t.zoomIn}
-            aria-label={t.zoomIn}
+          <IconButton
+            label={showCutLines ? t.hideCuts : t.showCuts}
+            onClick={() => setShowCutLines((v) => !v)}
+            className={
+              showCutLines
+                ? 'text-rose-600 bg-rose-50 hover:bg-rose-100 dark:text-rose-300 dark:bg-rose-900/40 dark:hover:bg-rose-900/60'
+                : ''
+            }
           >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={handleZoomOut}
-            disabled={zoom <= 1}
-            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 transition-colors disabled:opacity-40"
-            title={t.zoomOut}
-            aria-label={t.zoomOut}
+            <Scissors className="w-4 h-4" aria-hidden="true" />
+          </IconButton>
+          <IconButton
+            label={t.rotateView}
+            onClick={() => setViewRotated((v) => !v)}
+            className={
+              viewRotated
+                ? 'text-blue-600 bg-blue-50 hover:bg-blue-100 dark:text-blue-300 dark:bg-blue-900/40 dark:hover:bg-blue-900/60'
+                : ''
+            }
           >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-          <span className="px-1.5 text-[11px] font-mono font-bold text-gray-700 dark:text-gray-200">
+            <RotateCw className="w-4 h-4" aria-hidden="true" />
+          </IconButton>
+          <span
+            aria-hidden="true"
+            className="w-px h-4 bg-gray-200 dark:bg-gray-700 mx-0.5"
+          />
+          <IconButton label={t.zoomIn} onClick={handleZoomIn}>
+            <ZoomIn className="w-4 h-4" aria-hidden="true" />
+          </IconButton>
+          <IconButton label={t.zoomOut} onClick={handleZoomOut} disabled={zoom <= 1}>
+            <ZoomOut className="w-4 h-4" aria-hidden="true" />
+          </IconButton>
+          <span className="px-1.5 text-xs font-semibold tabular-nums text-gray-700 dark:text-gray-200 min-w-[3.25rem] text-center">
             {Math.round(zoom * 100)}%
           </span>
-          {zoom > 1 && (
-            <button
-              type="button"
-              onClick={handleResetZoom}
-              className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 transition-colors"
-              title={t.resetView}
-              aria-label={t.resetView}
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <IconButton label={t.resetView} onClick={handleResetZoom} disabled={zoom <= 1}>
+            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+          </IconButton>
         </div>
 
         {/* Hover Tooltip */}
         {activePiece && (
           <div className="no-print absolute bottom-2.5 left-2.5 z-10 p-2.5 bg-gray-900/95 text-white text-xs rounded-xl shadow-lg border border-gray-700 backdrop-blur-md pointer-events-none flex items-center gap-3">
             <div>
-              <div className="font-bold text-blue-300">
+              <div className="font-semibold text-blue-300">
                 #{activePiece.partNumber} {activePiece.name}
               </div>
-              <div className="text-gray-300 text-[11px]">
+              <div className="text-gray-300 text-[11px] tabular-nums">
                 {t.measuresLabel}:{' '}
                 <strong>
                   {activePiece.w} × {activePiece.h} mm
-                </strong>{' '}
-                | {t.posLabel}: ({Math.round(activePiece.x)}, {Math.round(activePiece.y)})
+                </strong>
               </div>
             </div>
             {activePiece.isRotated && (
-              <span className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                <RotateCw className="w-3 h-3" /> {t.rotated90}
+              <span className="inline-flex items-center gap-1 text-[11px] text-amber-300">
+                <RotateCw className="w-3 h-3" aria-hidden="true" />
+                <span>{t.rotated90}</span>
               </span>
             )}
           </div>
@@ -305,9 +451,9 @@ export const Visualizer: React.FC<VisualizerProps> = ({
           }}
         >
           <svg
-            viewBox={`0 0 ${width} ${height}`}
-            className="w-full h-auto block drop-shadow-md max-h-[520px]"
-            style={{ aspectRatio: `${width} / ${height}` }}
+            viewBox={`0 0 ${viewW} ${viewH}`}
+            className="w-full h-auto block max-h-[520px]"
+            style={{ aspectRatio: `${viewW} / ${viewH}` }}
           >
             <defs>
               <pattern
@@ -326,14 +472,46 @@ export const Visualizer: React.FC<VisualizerProps> = ({
                   strokeWidth="1.5"
                 />
               </pattern>
+              <pattern
+                id={`grain-h-${board.id}`}
+                width="24"
+                height="24"
+                patternUnits="userSpaceOnUse"
+              >
+                <line
+                  x1="0"
+                  y1="12"
+                  x2="24"
+                  y2="12"
+                  stroke={grainStroke}
+                  strokeOpacity="0.11"
+                  strokeWidth="1.5"
+                />
+              </pattern>
+              <pattern
+                id={`grain-v-${board.id}`}
+                width="24"
+                height="24"
+                patternUnits="userSpaceOnUse"
+              >
+                <line
+                  x1="12"
+                  y1="0"
+                  x2="12"
+                  y2="24"
+                  stroke={grainStroke}
+                  strokeOpacity="0.11"
+                  strokeWidth="1.5"
+                />
+              </pattern>
             </defs>
 
             {/* Sheet Background */}
             <rect
               x="0"
               y="0"
-              width={width}
-              height={height}
+              width={viewW}
+              height={viewH}
               fill={darkMode ? '#1e293b' : '#ffffff'}
               stroke={darkMode ? '#475569' : '#cbd5e1'}
               strokeWidth={strokeWidth * 2}
@@ -345,8 +523,8 @@ export const Visualizer: React.FC<VisualizerProps> = ({
               <rect
                 x={trimMargin}
                 y={trimMargin}
-                width={Math.max(0, width - trimMargin * 2)}
-                height={Math.max(0, height - trimMargin * 2)}
+                width={Math.max(0, viewW - trimMargin * 2)}
+                height={Math.max(0, viewH - trimMargin * 2)}
                 fill="none"
                 stroke={darkMode ? '#64748b' : '#94a3b8'}
                 strokeWidth={strokeWidth}
@@ -355,9 +533,10 @@ export const Visualizer: React.FC<VisualizerProps> = ({
             )}
 
             {/* Free / Offcut Zones */}
-            {freeRects.map((rect, i) => {
-              if (rect.w < 5 || rect.h < 5) return null;
-              const isUseful = rect.w >= 300 && rect.h >= 300;
+            {freeRects.map((rawRect, i) => {
+              if (rawRect.w < 5 || rawRect.h < 5) return null;
+              const isUseful = rawRect.w >= 300 && rawRect.h >= 300;
+              const rect = mapRect(rawRect);
 
               return (
                 <g key={`waste-${i}`}>
@@ -377,27 +556,34 @@ export const Visualizer: React.FC<VisualizerProps> = ({
                     strokeWidth={strokeWidth}
                     opacity={isUseful ? 0.9 : 0.6}
                   />
-                  {renderDimensions(rect.x, rect.y, rect.w, rect.h)}
+                  {isUseful && renderOffcutLabel(rect.x, rect.y, rect.w, rect.h)}
                 </g>
               );
             })}
 
             {/* Placed Pieces */}
-            {placedPieces.map((p) => {
-              const isHighlighted = hoveredPieceId === p.originalId;
+            {placedPieces.map((rawPiece) => {
+              const p = mapRect(rawPiece);
+              const isHighlighted = hoveredPieceId === rawPiece.originalId;
+              const isGrainLocked = lockedPieceIds?.has(rawPiece.originalId) ?? false;
+              const rotIconSize = baseFontSize * 0.9;
+              const grainFill =
+                p.h > p.w ? `url(#grain-v-${board.id})` : `url(#grain-h-${board.id})`;
 
               return (
                 <g
-                  key={p.id}
+                  key={rawPiece.id}
                   onMouseEnter={() => {
-                    setActivePiece(p);
-                    onHoverPiece(p.originalId);
+                    setActivePiece(rawPiece);
+                    onHoverPiece(rawPiece.originalId);
                   }}
                   onMouseLeave={() => {
                     setActivePiece(null);
                     onHoverPiece(null);
                   }}
-                  onClick={() => setActivePiece(activePiece?.id === p.id ? null : p)}
+                  onClick={() =>
+                    setActivePiece(activePiece?.id === rawPiece.id ? null : rawPiece)
+                  }
                   className="cursor-pointer transition-opacity"
                 >
                   <rect
@@ -405,30 +591,46 @@ export const Visualizer: React.FC<VisualizerProps> = ({
                     y={p.y}
                     width={p.w}
                     height={p.h}
-                    fill={p.color}
+                    fill={rawPiece.color}
                     stroke={isHighlighted ? '#2563eb' : darkMode ? '#0f172a' : '#1e293b'}
                     strokeWidth={isHighlighted ? strokeWidth * 4 : strokeWidth}
                     opacity={isHighlighted ? 1 : 0.92}
                     rx={2}
-                    style={{
-                      filter: isHighlighted ? 'drop-shadow(0 0 10px rgba(37,99,235,0.8))' : 'none',
-                    }}
                   />
 
-                  {renderDimensions(p.x, p.y, p.w, p.h, p.partNumber, p.name)}
+                  {isGrainLocked && (
+                    <rect
+                      x={p.x}
+                      y={p.y}
+                      width={p.w}
+                      height={p.h}
+                      fill={grainFill}
+                      rx={2}
+                      className="pointer-events-none"
+                    />
+                  )}
 
-                  {p.isRotated && p.w > baseFontSize * 2 && p.h > baseFontSize * 2 && (
-                    <text
-                      x={p.x + p.w - baseFontSize * 1.1}
-                      y={p.y + baseFontSize * 1.15}
-                      fontSize={baseFontSize * 0.75}
-                      fill={darkMode ? '#ffffff' : '#000000'}
-                      opacity={0.7}
-                      textAnchor="middle"
-                      className="pointer-events-none select-none font-bold"
+                  {renderPieceLabels(p)}
+
+                  {rawPiece.isRotated && p.w > baseFontSize * 2 && p.h > baseFontSize * 2 && (
+                    <svg
+                      x={p.x + p.w - rotIconSize * 1.45}
+                      y={p.y + rotIconSize * 0.45}
+                      width={rotIconSize}
+                      height={rotIconSize}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke={darkMode ? '#ffffff' : '#0f172a'}
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity={0.75}
+                      className="pointer-events-none"
+                      aria-hidden="true"
                     >
-                      ⟳
-                    </text>
+                      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                      <path d="M21 3v5h-5" />
+                    </svg>
                   )}
                 </g>
               );
@@ -436,45 +638,62 @@ export const Visualizer: React.FC<VisualizerProps> = ({
 
             {/* Guillotine Cut Lines Overlay */}
             {showCutLines &&
-              cuts.map((cut) => {
-                const isCutHighlighted = hoveredCutStep === cut.step;
-                const midX = (cut.x1 + cut.x2) / 2;
-                const midY = (cut.y1 + cut.y2) / 2;
+              cuts.map((rawCut) => {
+                const cut = mapCut(rawCut);
+                const isCutHighlighted = highlightedCutStep === rawCut.step;
+                const isCompleted =
+                  activeCutStep !== null && hoveredCutStep === null && rawCut.step < activeCutStep;
                 const badgeR = baseFontSize * 0.65;
+                const cutLen = Math.hypot(cut.x2 - cut.x1, cut.y2 - cut.y1);
+                const tPos = cutLen > badgeR * 5 ? 0.82 : 0.5;
+                const badgeX = cut.x1 + (cut.x2 - cut.x1) * tPos;
+                const badgeY = cut.y1 + (cut.y2 - cut.y1) * tPos;
+
+                const lineOpacity = isCutHighlighted
+                  ? 1
+                  : isCompleted
+                  ? 0.22
+                  : highlightedCutStep !== null
+                  ? 0.35
+                  : 0.9;
 
                 return (
-                  <g key={`cut-${cut.step}`} className="pointer-events-none">
+                  <g
+                    key={`cut-${rawCut.step}`}
+                    className="pointer-events-none"
+                    opacity={lineOpacity}
+                  >
                     <line
                       x1={cut.x1}
                       y1={cut.y1}
                       x2={cut.x2}
                       y2={cut.y2}
                       stroke={isCutHighlighted ? '#e11d48' : '#f43f5e'}
-                      strokeWidth={isCutHighlighted ? strokeWidth * 4 : strokeWidth * 1.8}
+                      strokeWidth={isCutHighlighted ? strokeWidth * 4.5 : strokeWidth * 1.8}
                       strokeDasharray={
                         isCutHighlighted
                           ? undefined
                           : `${strokeWidth * 5} ${strokeWidth * 3}`
                       }
-                      opacity={hoveredCutStep !== null && !isCutHighlighted ? 0.35 : 0.9}
                     />
                     <circle
-                      cx={midX}
-                      cy={midY}
-                      r={badgeR}
+                      cx={badgeX}
+                      cy={badgeY}
+                      r={isCutHighlighted ? badgeR * 1.15 : badgeR}
                       fill={isCutHighlighted ? '#be123c' : '#e11d48'}
                       stroke="#ffffff"
                       strokeWidth={strokeWidth}
                     />
                     <text
-                      x={midX}
-                      y={midY + badgeR * 0.36}
+                      x={badgeX}
+                      y={badgeY}
                       textAnchor="middle"
-                      fontSize={badgeR * 0.95}
+                      dominantBaseline="central"
+                      fontSize={(isCutHighlighted ? badgeR * 1.1 : badgeR) * 0.95}
                       fontWeight="700"
                       fill="#ffffff"
                     >
-                      C{cut.step}
+                      C{rawCut.step}
                     </text>
                   </g>
                 );
@@ -484,8 +703,8 @@ export const Visualizer: React.FC<VisualizerProps> = ({
             <rect
               x="0"
               y="0"
-              width={width}
-              height={height}
+              width={viewW}
+              height={viewH}
               fill="none"
               stroke={darkMode ? '#94a3b8' : '#64748b'}
               strokeWidth={strokeWidth * 2.5}
@@ -494,126 +713,223 @@ export const Visualizer: React.FC<VisualizerProps> = ({
         </div>
       </div>
 
-      {/* Step-by-Step Guillotine Cut Sequence & Parts Legend */}
-      <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
-        <button
-          type="button"
-          onClick={() => setSequenceExpanded((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-        >
-          <span className="flex items-center gap-1.5">
-            <Scissors className="w-3.5 h-3.5 text-rose-500" />
-            {t.cutSequenceTitle} ({cuts.length} {t.cutStepsUnit})
+      {/* Compact Usable Offcuts Row */}
+      {usefulOffcuts.length > 0 && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-gray-500 dark:text-gray-400">
+            {t.usefulOffcutsTitle}:
           </span>
-          <span className="no-print">
-            {sequenceExpanded ? (
-              <ChevronUp className="w-4 h-4" />
-            ) : (
-              <ChevronDown className="w-4 h-4" />
-            )}
-          </span>
-        </button>
+          {usefulOffcuts.map((rect, idx) => (
+            <span
+              key={`offcut-${idx}`}
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md tabular-nums bg-emerald-50/80 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300 font-medium"
+            >
+              <span className="w-1.5 h-1.5 rounded-sm bg-emerald-500 flex-shrink-0" />
+              {Math.round(rect.w)} × {Math.round(rect.h)} mm
+            </span>
+          ))}
+        </div>
+      )}
 
-        {sequenceExpanded && (
-          <div className="mt-2.5 space-y-2.5">
-            {trimMargin > 0 && (
-              <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800/60">
-                {t.trimStepNote} <strong>{trimMargin} mm</strong>.
-              </p>
-            )}
+      {/* Collapsible Cut Sequence + Guided Step-by-Step Cutting */}
+      <div className="mt-2.5 pt-2.5 border-t border-gray-100 dark:border-gray-700">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setSequenceExpanded((v) => !v)}
+            aria-expanded={sequenceExpanded}
+            className="flex-1 flex items-center justify-between text-xs font-medium text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+          >
+            <span className="tabular-nums">
+              {t.cutSequenceTitle} ({cuts.length} {t.cutStepsUnit})
+            </span>
+            <span className="no-print text-gray-400">
+              {sequenceExpanded ? (
+                <ChevronUp className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4" aria-hidden="true" />
+              )}
+            </span>
+          </button>
+        </div>
 
-            {cuts.length === 0 ? (
-              <p className="text-xs text-gray-500 dark:text-gray-400 italic">
-                {t.cutNoCutsNeeded}
-              </p>
-            ) : (
-              <div className="overflow-x-auto max-h-56 overflow-y-auto print:max-h-none custom-scrollbar rounded-xl border border-gray-200 dark:border-gray-700">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead
-                    className={`sticky top-0 text-[10px] uppercase tracking-wider ${
-                      darkMode ? 'bg-gray-900 text-gray-400' : 'bg-gray-50 text-gray-500'
-                    }`}
-                  >
+        <div className={`${sequenceExpanded ? 'block' : 'hidden print:block'} mt-2.5 space-y-2.5`}>
+          {trimMargin > 0 && (
+            <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 px-2.5 py-1.5 rounded-lg">
+              {t.trimStepNote} <strong>{trimMargin} mm</strong>.
+            </p>
+          )}
+
+          {cuts.length > 0 && (
+            <div className="no-print flex flex-wrap items-center justify-between gap-2">
+              {activeCut === null ? (
+                <Button variant="subtle" size="sm" onClick={handleStartGuided}>
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t.startGuided}</span>
+                </Button>
+              ) : (
+                <div className="w-full flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 text-xs">
+                  <div className="flex items-center gap-2 tabular-nums">
+                    <span className="font-bold text-rose-700 dark:text-rose-300">
+                      C{activeCut.step}/{cuts.length}
+                    </span>
+                    <span className="font-medium text-gray-800 dark:text-gray-100">
+                      {(viewRotated ? activeCut.orientation === 'V' : activeCut.orientation === 'H')
+                        ? t.cutHorizontal
+                        : t.cutVertical}
+                    </span>
+                    <span className="font-semibold text-gray-900 dark:text-white">
+                      {t.cutColFence}: {Math.round(activeCut.cutSize)} mm
+                    </span>
+                    {activeCut.pieceName && (
+                      <span className="text-gray-600 dark:text-gray-300 truncate max-w-[160px]">
+                        ({activeCut.pieceName})
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <IconButton
+                      label={t.prevCut}
+                      variant="outline"
+                      disabled={activeCut.step <= 1}
+                      onClick={() => setActiveCutStep((s) => (s && s > 1 ? s - 1 : 1))}
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    </IconButton>
+                    <IconButton
+                      label={t.nextCut}
+                      variant="outline"
+                      disabled={activeCut.step >= cuts.length}
+                      onClick={() =>
+                        setActiveCutStep((s) => (s && s < cuts.length ? s + 1 : cuts.length))
+                      }
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </IconButton>
+                    <Button
+                      variant="ghost-danger"
+                      size="sm"
+                      onClick={() => setActiveCutStep(null)}
+                    >
+                      {t.exitGuided}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {cuts.length === 0 ? (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              {t.cutNoCutsNeeded}
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <div className="overflow-x-auto custom-scrollbar rounded-xl bg-gray-50 dark:bg-gray-900/40">
+                <table className="w-full text-left text-xs border-collapse tabular-nums">
+                  <thead className="text-xs font-medium bg-gray-100 text-gray-600 dark:bg-gray-900 dark:text-gray-400">
                     <tr>
-                      <th className="py-1.5 px-2.5">{t.cutColStep}</th>
-                      <th className="py-1.5 px-2">{t.cutColType}</th>
-                      <th className="py-1.5 px-2">{t.cutColFence}</th>
-                      <th className="py-1.5 px-2">{t.cutColLength}</th>
-                      <th className="py-1.5 px-2 hidden sm:table-cell">{t.cutColPanel}</th>
-                      <th className="py-1.5 px-2.5">{t.cutColResult}</th>
+                      <th className="py-2 px-2.5 font-medium">{t.cutColStep}</th>
+                      <th className="py-2 px-2 font-medium">{t.cutColType}</th>
+                      <th className="py-2 px-2 font-medium">{t.cutColFence}</th>
+                      <th className="py-2 px-2 font-medium">{t.cutColLength}</th>
+                      <th className="py-2 px-2 font-medium hidden sm:table-cell">{t.cutColPanel}</th>
+                      <th className="py-2 px-2.5 font-medium">{t.cutColResult}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-700/70">
-                    {cuts.map((cut) => (
-                      <tr
-                        key={cut.step}
-                        onMouseEnter={() => setHoveredCutStep(cut.step)}
-                        onMouseLeave={() => setHoveredCutStep(null)}
-                        className={`transition-colors cursor-default ${
-                          hoveredCutStep === cut.step
-                            ? 'bg-rose-50 dark:bg-rose-900/25'
-                            : 'hover:bg-gray-50 dark:hover:bg-gray-750/60'
-                        }`}
-                      >
-                        <td className="py-1.5 px-2.5 font-mono font-bold text-rose-600 dark:text-rose-400">
-                          C{cut.step}
-                        </td>
-                        <td className="py-1.5 px-2 font-medium">
-                          {cut.orientation === 'H' ? t.cutHorizontal : t.cutVertical}
-                        </td>
-                        <td className="py-1.5 px-2 font-mono font-bold">
-                          {Math.round(cut.cutSize)} mm
-                        </td>
-                        <td className="py-1.5 px-2 font-mono text-gray-500 dark:text-gray-400">
-                          {Math.round(cut.cutLength)} mm
-                        </td>
-                        <td className="py-1.5 px-2 font-mono text-[11px] text-gray-500 dark:text-gray-400 hidden sm:table-cell">
-                          {Math.round(cut.panelW)} × {Math.round(cut.panelH)}
-                        </td>
-                        <td className="py-1.5 px-2.5 truncate max-w-[140px]">
-                          {cut.pieceName || '—'}
-                        </td>
-                      </tr>
-                    ))}
+                  <tbody className="divide-y divide-gray-200/70 dark:divide-gray-700/60">
+                    {cuts.map((cut, index) => {
+                      const isHiddenByCap =
+                        activeCutStep === null && !showAllCuts && index >= CUTS_PREVIEW_LIMIT;
+                      const isSelected = highlightedCutStep === cut.step;
+                      const isDone =
+                        activeCutStep !== null && cut.step < activeCutStep;
+
+                      return (
+                        <tr
+                          key={cut.step}
+                          onClick={() => {
+                            setShowCutLines(true);
+                            setActiveCutStep((prev) => (prev === cut.step ? null : cut.step));
+                          }}
+                          onMouseEnter={() => setHoveredCutStep(cut.step)}
+                          onMouseLeave={() => setHoveredCutStep(null)}
+                          className={`transition-colors cursor-pointer ${
+                            isHiddenByCap ? 'hidden print:table-row' : ''
+                          } ${
+                            isSelected
+                              ? 'bg-rose-100/80 dark:bg-rose-900/40 print:bg-transparent'
+                              : isDone
+                              ? 'opacity-50 hover:opacity-80 print:opacity-100'
+                              : 'hover:bg-gray-100/70 dark:hover:bg-gray-750/60'
+                          }`}
+                        >
+                          <td className="py-1.5 px-2.5 font-semibold text-rose-600 dark:text-rose-400">
+                            C{cut.step}
+                          </td>
+                          <td className="py-1.5 px-2 font-medium">
+                            {(viewRotated ? cut.orientation === 'V' : cut.orientation === 'H')
+                              ? t.cutHorizontal
+                              : t.cutVertical}
+                          </td>
+                          <td className="py-1.5 px-2 font-semibold">
+                            {Math.round(cut.cutSize)} mm
+                          </td>
+                          <td className="py-1.5 px-2 text-gray-500 dark:text-gray-400">
+                            {Math.round(cut.cutLength)} mm
+                          </td>
+                          <td className="py-1.5 px-2 text-gray-500 dark:text-gray-400 hidden sm:table-cell">
+                            {Math.round(cut.panelW)} × {Math.round(cut.panelH)} mm
+                          </td>
+                          <td className="py-1.5 px-2.5 truncate max-w-[140px]">
+                            {cut.pieceName || '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
-            )}
 
-            {/* Compact Part Number Legend for workshop / print */}
-            <div className="pt-1">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1.5">
-                {t.partsLegendTitle}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {placedPieces.map((p) => (
-                  <span
-                    key={p.id}
-                    onMouseEnter={() => onHoverPiece(p.originalId)}
-                    onMouseLeave={() => onHoverPiece(null)}
-                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] border cursor-default ${
-                      hoveredPieceId === p.originalId
-                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30'
-                        : 'border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-750/50'
-                    }`}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-sm flex-shrink-0"
-                      style={{ backgroundColor: p.color }}
-                    />
-                    <span className="font-mono font-bold">#{p.partNumber}</span>
-                    <span className="truncate max-w-[110px]">{p.name}</span>
-                    <span className="text-gray-400 font-mono">
-                      {p.w}×{p.h}
-                    </span>
-                    {p.isRotated && <span className="text-amber-500">⟳</span>}
+              {hasMoreCuts && activeCutStep === null && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllCuts((v) => !v)}
+                  className="no-print text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  {showAllCuts
+                    ? t.showFewerCuts
+                    : `${t.showAllCuts} (${cuts.length})`}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Print-only Part Number Legend */}
+          <div className="hidden print:block">
+            <div className="text-xs font-medium text-gray-600 mb-1.5">
+              {t.partsLegendTitle}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {placedPieces.map((p) => (
+                <span
+                  key={p.id}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs tabular-nums border border-gray-300"
+                >
+                  <span className="font-semibold">#{p.partNumber}</span>
+                  <span>{p.name}</span>
+                  <span className="text-gray-600">
+                    {p.w}×{p.h} mm
                   </span>
-                ))}
-              </div>
+                  {p.isRotated && (
+                    <RotateCw className="w-3 h-3" aria-hidden="true" />
+                  )}
+                </span>
+              ))}
             </div>
           </div>
-        )}
+        </div>
       </div>
-    </div>
+    </Card>
   );
 };

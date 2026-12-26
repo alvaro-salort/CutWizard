@@ -1,27 +1,27 @@
 import React from 'react';
-import { Sliders, Layers, Cpu } from 'lucide-react';
-import { Settings, BoardPreset, Language, StrategyPreference } from '../types';
+import { Plus, Trash2 } from 'lucide-react';
+import { Settings, BoardPreset, Language, StockSheet } from '../types';
 import { TRANSLATIONS } from '../services/i18n';
+import { Card, CardHeader, NumberField, Button, IconButton, InfoTooltip } from './ui';
 
 interface SettingsPanelProps {
   settings: Settings;
   onChange: (newSettings: Settings) => void;
-  darkMode: boolean;
   lang: Language;
 }
 
 export const BOARD_PRESETS: BoardPreset[] = [
   {
     id: 'melamina-std-1',
-    nameEs: 'Melamina Estándar',
-    nameEn: 'Standard Melamine',
+    nameEs: 'Melamina estándar',
+    nameEn: 'Standard melamine',
     width: 2750,
     height: 1830,
     description: '2750 × 1830 mm',
   },
   {
     id: 'mdf-std',
-    nameEs: 'Placa Comercial',
+    nameEs: 'Placa comercial',
     nameEn: 'Commercial MDF',
     width: 2600,
     height: 1830,
@@ -37,38 +37,33 @@ export const BOARD_PRESETS: BoardPreset[] = [
   },
   {
     id: 'mediana',
-    nameEs: 'Placa Compacta',
-    nameEn: 'Compact Sheet',
+    nameEs: 'Placa compacta',
+    nameEn: 'Compact sheet',
     width: 2140,
     height: 1600,
     description: '2140 × 1600 mm',
   },
   {
     id: 'cuadrada',
-    nameEs: 'Placa Cuadrada',
-    nameEn: 'Square Sheet',
+    nameEs: 'Placa cuadrada',
+    nameEn: 'Square sheet',
     width: 1830,
     height: 1830,
     description: '1830 × 1830 mm',
   },
 ];
 
-const STRATEGY_KEYS: StrategyPreference[] = [
-  'auto',
-  'area-desc',
-  'max-dimension-desc',
-  'height-desc',
-  'width-desc',
-  'perimeter-desc',
-];
-
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   settings,
   onChange,
-  darkMode,
   lang,
 }) => {
   const t = TRANSLATIONS[lang];
+  const extraStocks = settings.extraStocks || [];
+
+  const matchedPreset = BOARD_PRESETS.find(
+    (p) => p.width === settings.boardWidth && p.height === settings.boardHeight
+  );
 
   const handleNumericChange = (
     field: 'boardWidth' | 'boardHeight' | 'kerf' | 'trimMargin',
@@ -94,7 +89,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
   };
 
-  const handleApplyPreset = (preset: BoardPreset) => {
+  const handlePresetSelect = (presetId: string) => {
+    const preset = BOARD_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
     onChange({
       ...settings,
       boardWidth: preset.width,
@@ -102,139 +99,128 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     });
   };
 
+  const addExtraStock = () => {
+    const newStock: StockSheet = {
+      id: `stock-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      width: 1200,
+      height: 600,
+      quantity: 1,
+    };
+    onChange({
+      ...settings,
+      extraStocks: [...extraStocks, newStock],
+    });
+  };
+
+  const updateExtraStock = (
+    id: string,
+    field: 'width' | 'height' | 'quantity',
+    rawValue: string
+  ) => {
+    const parsed = rawValue === '' ? 0 : Number(rawValue);
+    if (!Number.isFinite(parsed)) return;
+    const val = Math.max(0, Math.round(parsed));
+    onChange({
+      ...settings,
+      extraStocks: extraStocks.map((s) => (s.id === id ? { ...s, [field]: val } : s)),
+    });
+  };
+
+  const clampExtraStock = (id: string, field: 'width' | 'height' | 'quantity', minVal: number) => {
+    onChange({
+      ...settings,
+      extraStocks: extraStocks.map((s) =>
+        s.id === id && s[field] < minVal ? { ...s, [field]: minVal } : s
+      ),
+    });
+  };
+
+  const removeExtraStock = (id: string) => {
+    onChange({
+      ...settings,
+      extraStocks: extraStocks.filter((s) => s.id !== id),
+    });
+  };
+
   return (
-    <div
-      className={`rounded-2xl shadow-sm border p-4 sm:p-5 transition-colors duration-200 ${
-        darkMode
-          ? 'bg-gray-800/80 border-gray-700/80 text-gray-100'
-          : 'bg-white border-gray-200 text-gray-800'
-      }`}
-    >
-      <div className="flex items-center justify-between mb-4 pb-3 border-b border-gray-100 dark:border-gray-700">
-        <div className="flex items-center gap-2">
-          <Sliders className="w-4 h-4 text-blue-500" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            {t.boardParams}
-          </h2>
-        </div>
-      </div>
+    <Card>
+      <CardHeader title={t.boardParams} className="mb-3 pb-2.5" />
 
-      {/* Presets */}
-      <div className="mb-4">
-        <span className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5 flex items-center gap-1.5">
-          <Layers className="w-3.5 h-3.5" />
-          {t.commercialPresets}:
-        </span>
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-          {BOARD_PRESETS.map((preset) => {
-            const isSelected =
-              settings.boardWidth === preset.width && settings.boardHeight === preset.height;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => handleApplyPreset(preset)}
-                className={`px-2.5 py-1.5 text-left rounded-lg text-xs font-medium transition-all border ${
-                  isSelected
-                    ? 'border-blue-500 bg-blue-50/80 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 dark:border-blue-400 shadow-sm'
-                    : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600 bg-gray-50/50 dark:bg-gray-750 text-gray-600 dark:text-gray-300'
-                }`}
-              >
-                <div className="font-semibold truncate">
-                  {lang === 'en' ? preset.nameEn : preset.nameEs}
-                </div>
-                <div className="text-[10px] opacity-75">{preset.description}</div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Measurements */}
       <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label
-              htmlFor="board-width"
-              className="text-xs font-medium text-gray-600 dark:text-gray-300 block mb-1"
-            >
-              {t.boardWidth}
-            </label>
-            <input
-              id="board-width"
-              name="boardWidth"
-              type="number"
-              min="100"
-              step="1"
-              value={settings.boardWidth || ''}
-              onChange={(e) => handleNumericChange('boardWidth', e.target.value)}
-              onBlur={() => handleBlurClamp('boardWidth', 100)}
-              className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
-                darkMode
-                  ? 'bg-gray-700/60 border-gray-600 text-white'
-                  : 'bg-gray-50 border-gray-300 text-gray-900'
-              }`}
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="board-height"
-              className="text-xs font-medium text-gray-600 dark:text-gray-300 block mb-1"
-            >
-              {t.boardHeight}
-            </label>
-            <input
-              id="board-height"
-              name="boardHeight"
-              type="number"
-              min="100"
-              step="1"
-              value={settings.boardHeight || ''}
-              onChange={(e) => handleNumericChange('boardHeight', e.target.value)}
-              onBlur={() => handleBlurClamp('boardHeight', 100)}
-              className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
-                darkMode
-                  ? 'bg-gray-700/60 border-gray-600 text-white'
-                  : 'bg-gray-50 border-gray-300 text-gray-900'
-              }`}
-            />
-          </div>
+        <div>
+          <label
+            htmlFor="board-preset-select"
+            className="text-xs font-medium text-gray-600 dark:text-gray-300 mb-1 block"
+          >
+            {t.boardPresetLabel}
+          </label>
+          <select
+            id="board-preset-select"
+            value={matchedPreset ? matchedPreset.id : 'custom'}
+            onChange={(e) => handlePresetSelect(e.target.value)}
+            className="w-full px-3 py-1.5 rounded-lg border text-xs font-medium outline-none transition-all bg-gray-50/70 border-gray-200 text-gray-900 dark:bg-gray-900/40 dark:border-gray-700 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30"
+          >
+            {BOARD_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {lang === 'en' ? preset.nameEn : preset.nameEs} ({preset.description})
+              </option>
+            ))}
+            {!matchedPreset && <option value="custom">{t.customPreset}</option>}
+          </select>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label
-              htmlFor="board-kerf"
-              className="text-xs font-medium text-gray-600 dark:text-gray-300 block mb-1"
-            >
-              {t.kerfLabel}
-            </label>
-            <input
-              id="board-kerf"
-              name="kerf"
-              type="number"
-              min="0"
-              max="20"
-              step="0.5"
-              value={settings.kerf}
-              onChange={(e) => handleNumericChange('kerf', e.target.value)}
-              className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
-                darkMode
-                  ? 'bg-gray-700/60 border-gray-600 text-white'
-                  : 'bg-gray-50 border-gray-300 text-gray-900'
-              }`}
-            />
-            <span className="text-[10px] text-gray-400 mt-0.5 block">{t.kerfHelp}</span>
-          </div>
+          <NumberField
+            id="board-width"
+            name="boardWidth"
+            label={t.boardWidth}
+            unit="mm"
+            min={100}
+            step={1}
+            value={settings.boardWidth || ''}
+            onChange={(val) => handleNumericChange('boardWidth', val)}
+            onBlur={() => handleBlurClamp('boardWidth', 100)}
+          />
+          <NumberField
+            id="board-height"
+            name="boardHeight"
+            label={t.boardHeight}
+            unit="mm"
+            min={100}
+            step={1}
+            value={settings.boardHeight || ''}
+            onChange={(val) => handleNumericChange('boardHeight', val)}
+            onBlur={() => handleBlurClamp('boardHeight', 100)}
+          />
+        </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label
-                htmlFor="board-trim-margin"
-                className="text-xs font-medium text-gray-600 dark:text-gray-300"
-              >
-                {t.trimLabel}
-              </label>
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField
+            id="board-kerf"
+            name="kerf"
+            label={t.kerfLabel}
+            unit="mm"
+            tooltip={t.kerfHelp}
+            min={0}
+            max={20}
+            step={0.5}
+            value={settings.kerf}
+            onChange={(val) => handleNumericChange('kerf', val)}
+          />
+
+          <NumberField
+            id="board-trim-margin"
+            name="trimMargin"
+            label={t.trimLabel}
+            unit="mm"
+            tooltip={t.trimHelp}
+            min={0}
+            max={100}
+            step={1}
+            disabled={!settings.enableTrimMargin}
+            value={settings.trimMargin}
+            onChange={(val) => handleNumericChange('trimMargin', val)}
+            headerAction={
               <input
                 type="checkbox"
                 id="enable-trim-margin"
@@ -243,63 +229,103 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 title={t.trimToggleLabel}
                 checked={!!settings.enableTrimMargin}
                 onChange={(e) => onChange({ ...settings, enableTrimMargin: e.target.checked })}
-                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer flex-shrink-0"
               />
-            </div>
-            <input
-              id="board-trim-margin"
-              name="trimMargin"
-              type="number"
-              min="0"
-              max="100"
-              step="1"
-              disabled={!settings.enableTrimMargin}
-              value={settings.trimMargin}
-              onChange={(e) => handleNumericChange('trimMargin', e.target.value)}
-              className={`w-full px-3 py-2 rounded-lg border text-sm font-semibold outline-none transition-all ${
-                !settings.enableTrimMargin
-                  ? 'opacity-40 bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 cursor-not-allowed text-gray-400 dark:text-gray-500'
-                  : darkMode
-                  ? 'bg-gray-700/60 border-gray-600 text-white focus:ring-2 focus:ring-blue-500'
-                  : 'bg-gray-50 border-gray-300 text-gray-900 focus:ring-2 focus:ring-blue-500'
-              }`}
-            />
-            <span className="text-[10px] text-gray-400 mt-0.5 block">
-              {settings.enableTrimMargin ? t.trimHelpOn : t.trimHelpOff}
-            </span>
-          </div>
+            }
+          />
         </div>
 
-        {/* Strategy Selector */}
-        <div>
-          <label
-            htmlFor="optimization-strategy"
-            className="text-xs font-medium text-gray-600 dark:text-gray-300 mb-1 flex items-center gap-1.5"
-          >
-            <Cpu className="w-3.5 h-3.5 text-blue-500" />
-            {t.strategyLabel}
-          </label>
-          <select
-            id="optimization-strategy"
-            name="strategy"
-            value={settings.strategy}
-            onChange={(e) =>
-              onChange({ ...settings, strategy: e.target.value as StrategyPreference })
-            }
-            className={`w-full px-3 py-2 rounded-lg border text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
-              darkMode
-                ? 'bg-gray-700/60 border-gray-600 text-white'
-                : 'bg-gray-50 border-gray-300 text-gray-900'
-            }`}
-          >
-            {STRATEGY_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {t.strategies[key]}
-              </option>
-            ))}
-          </select>
+        {/* Mixed Stock: Optional extra sheets / leftover offcuts */}
+        <div className="pt-2 border-t border-gray-100 dark:border-gray-700">
+          {extraStocks.length === 0 ? (
+            <Button
+              variant="subtle"
+              size="sm"
+              onClick={addExtraStock}
+              className="w-full"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.addExtraStock}</span>
+            </Button>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
+                  <span>{t.extraStockTitle}</span>
+                  <InfoTooltip text={t.extraStockHelp} />
+                </div>
+                <Button variant="subtle" size="sm" onClick={addExtraStock}>
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t.addMoreStock}</span>
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-12 gap-1.5 text-[11px] font-medium text-gray-400 dark:text-gray-500 px-1">
+                <div className="col-span-4 text-center">{t.boardWidth} (mm)</div>
+                <div className="col-span-4 text-center">{t.boardHeight} (mm)</div>
+                <div className="col-span-2 text-center">{t.colQty}</div>
+                <div className="col-span-2" />
+              </div>
+
+              <div className="divide-y divide-gray-100 dark:divide-gray-700/60">
+                {extraStocks.map((stock, idx) => (
+                  <div
+                    key={stock.id}
+                    className="grid grid-cols-12 gap-1.5 items-center py-1.5 px-1"
+                  >
+                    <div className="col-span-4">
+                      <input
+                        id={`extra-stock-width-${stock.id}`}
+                        aria-label={`${t.extraStockTitle} ${t.boardWidth} #${idx + 1}`}
+                        type="number"
+                        min={50}
+                        value={stock.width || ''}
+                        onChange={(e) => updateExtraStock(stock.id, 'width', e.target.value)}
+                        onBlur={() => clampExtraStock(stock.id, 'width', 50)}
+                        className="w-full text-xs font-semibold tabular-nums text-center px-1.5 py-1 rounded bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-800 outline-none transition-colors"
+                      />
+                    </div>
+                    <div className="col-span-4">
+                      <input
+                        id={`extra-stock-height-${stock.id}`}
+                        aria-label={`${t.extraStockTitle} ${t.boardHeight} #${idx + 1}`}
+                        type="number"
+                        min={50}
+                        value={stock.height || ''}
+                        onChange={(e) => updateExtraStock(stock.id, 'height', e.target.value)}
+                        onBlur={() => clampExtraStock(stock.id, 'height', 50)}
+                        className="w-full text-xs font-semibold tabular-nums text-center px-1.5 py-1 rounded bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-800 outline-none transition-colors"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <input
+                        id={`extra-stock-qty-${stock.id}`}
+                        aria-label={`${t.extraStockTitle} ${t.colQty} #${idx + 1}`}
+                        type="number"
+                        min={1}
+                        max={999}
+                        value={stock.quantity || ''}
+                        onChange={(e) => updateExtraStock(stock.id, 'quantity', e.target.value)}
+                        onBlur={() => clampExtraStock(stock.id, 'quantity', 1)}
+                        className="w-full text-xs font-semibold tabular-nums text-center px-1 py-1 rounded bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-800 outline-none transition-colors"
+                      />
+                    </div>
+                    <div className="col-span-2 flex justify-end">
+                      <IconButton
+                        variant="ghost-danger"
+                        label={`${t.removeExtraStock} #${idx + 1}`}
+                        onClick={() => removeExtraStock(stock.id)}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </IconButton>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
-    </div>
+    </Card>
   );
 };
