@@ -4,37 +4,55 @@
 
 # CutWizard
 
-![React](https://img.shields.io/badge/React-19-blue?style=flat-square&logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue?style=flat-square&logo=typescript)
-![pnpm](https://img.shields.io/badge/pnpm-12-orange?style=flat-square&logo=pnpm)
-![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38bdf8?style=flat-square&logo=tailwind-css)
+[![Live App](https://img.shields.io/badge/Live_App-cut--wizard.vercel.app-2563eb?style=flat-square&logo=vercel)](https://cut-wizard.vercel.app)
+[![React](https://img.shields.io/badge/React-19-blue?style=flat-square&logo=react)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
+[![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite)](https://vite.dev/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38bdf8?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
 
-CutWizard is a lightweight, shop-friendly 2D guillotine cut optimizer for boards, sheets, panels, and lumber.
-Enter your sheet dimensions, add your cut list (or import a CSV), and generate an accurate cut plan with kerf allowance, grain lock, and step-by-step guillotine cut instructions.
+**A fast, 100% free 2D guillotine cut optimizer for woodworking, cabinetry, sheet metal, and glass.**  
+Enter your sheet sizes, leftover offcuts, and cut list to get workshop-ready cutting diagrams, fence-stop sequences, and usable offcut dimensions in real time — directly in your browser with no sign-up and no paywall.
+
+**[Try CutWizard Live →](https://cut-wizard.vercel.app)**
 
 ---
 
-## Key Features
+## Preview
 
-* **Strict Guillotine-Cut Engine**
-  Every cut runs edge-to-edge across the remaining sub-panel, keeping layouts realistic for panel saws and table saws while strictly accounting for saw kerf.
-* **Step-by-Step Cut Sequence**
-  Each sheet includes numbered guillotine cut lines (`C1`, `C2`, ...) on the diagram paired with a printable fence-stop sequence table and part legend.
-* **Multi-Pass Optimization (or Manual Strategy)**
-  Runs 5 heuristic sorting strategies (Area, Longest Edge, Height, Width, Perimeter) and picks the layout with the fewest sheets, highest yield, and most compact remainder—or lets you force a specific strategy.
-* **Grain Direction Control**
-  Lock rotation per piece so wood grain or laminate direction stays consistent across doors, drawer fronts, and panels.
-* **Optional Perimeter Trim Margin**
-  Toggle an optional edge trim margin to square up factory-damaged sheet edges before placing parts.
-* **Interactive SVG Visualizer & Workshop Print Mode**
-  Zoom, pan, inspect piece coordinates, toggle cut overlays, and print a clean, full-width cutting ticket.
-* **Bilingual UI (ES / EN) & Dark Mode**
-  Switch instantly between Spanish and English, and toggle light/dark themes.
-* **Offline-Ready Local Bundle & Auto-Persistence**
-  Tailwind CSS is compiled locally via Vite (no external runtime CDN), and settings, parts, theme, and language persist in `localStorage`.
-* **CSV Import & Export**
-  Import cut lists from Excel/CSV (Spanish or English headers) and export both part lists and placed layout coordinates.
+<p align="center">
+  <img src="docs/preview-desktop.png" alt="CutWizard desktop workspace in light mode showing sheet parameters, cut list, yield summary, and 2D guillotine layouts" width="100%" />
+</p>
+
+<details>
+  <summary>Mixed stock & step-by-step guided saw mode</summary>
+  <br />
+  <p align="center">
+    <img src="docs/preview-guided-mixed.png" alt="CutWizard using a leftover 2150x800 offcut alongside a standard sheet with step-by-step guided cutting active" width="100%" />
+  </p>
+</details>
+
+---
+
+## Why CutWizard?
+
+Many cut-list tools either lock basic shop features (like edge trim, multi-sheet stock, or CSV export) behind paywalls or clutter the screen with spreadsheet grids. CutWizard focuses on what matters at the saw:
+
+* **Strict Guillotine-Cut Engine** — Every cut runs edge-to-edge across the remaining sub-panel while strictly accounting for saw blade kerf. Multi-pass heuristics (`Exact-Match-First`, `Best-Short-Side-Fit`, `Best-Area-Fit`, and dimension-frequency grouping) plus per-sheet re-packing minimize cuts and keep offcuts contiguous instead of trapped between parts.
+* **Mixed Stock & Leftover Offcuts** — Add extra sheets or workshop remnants (`Add sheet or offcut`); CutWizard prioritizes consuming usable remnants before opening a new standard sheet and computes true area-weighted yield.
+* **Live Auto-Recalculation** — Layouts update as you edit sheet sizes, kerf, trim, or part quantities, preventing stale measurements.
+* **Step-by-Step Guided Cutting** — Walk through `C1 → C2 → ...` directly at the saw with highlighted cut lines, fence-stop dimensions, and completed-step dimming.
+* **Rotatable 90° Sheet View** — Flip the diagram between landscape and portrait to match how you feed the panel onto your table saw or panel saw, keeping every label upright.
+* **Grain Direction Control** — Lock rotation per part with subtle grain texture lines on locked pieces so veneer and wood grain stay aligned.
+* **Usable Offcuts & Print Ticket** — Automatically highlights and lists rectangular offcuts (`≥ 300 × 300 mm`), exports layouts/parts to CSV, and prints a clean shop ticket.
+* **Bilingual (ES / EN), Dark Mode & Offline-Ready** — Instant Spanish/English toggle, light/dark themes, and automatic `localStorage` persistence with zero backend dependencies.
+
+---
+
+## Built For
+
+* Cabinetmakers & custom furniture workshops
+* DIY woodworkers cutting plywood, MDF, and melamine
+* Sheet metal, acrylic, and glass fabrication shops
 
 ---
 
@@ -42,8 +60,8 @@ Enter your sheet dimensions, add your cut list (or import a CSV), and generate a
 
 * **React 19** + **TypeScript 5.8**
 * **Vite 6** + **Tailwind CSS 3.4** (compiled locally)
-* **Vitest** for geometry, kerf, grain, and CSV unit tests
-* **pnpm**
+* **Lucide React** for icons
+* **Vitest** for geometry, kerf, grain, mixed-stock, and CSV unit tests
 
 ---
 
@@ -61,7 +79,7 @@ pnpm install
 pnpm dev
 ```
 
-Useful scripts:
+Available scripts:
 
 ```bash
 pnpm typecheck   # Run TypeScript checks
@@ -73,10 +91,11 @@ pnpm build       # Build production bundle
 
 ## Contributing
 
-PRs, issues, and ideas are welcome:
+If CutWizard saves material or time in your shop, giving the repo a **Star** helps others discover it!  
+PRs, bug reports, packing heuristic ideas, and new translations are always welcome:
 
-1. Fork the repo
-2. Create a branch (`git checkout -b feature/improvement`)
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feat/your-improvement`)
 3. Run `pnpm typecheck && pnpm test && pnpm build`
 4. Open a pull request
 
