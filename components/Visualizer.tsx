@@ -768,26 +768,29 @@ export const Visualizer: React.FC<VisualizerProps> = ({
                   <span>{t.startGuided}</span>
                 </Button>
               ) : (
-                <div className="w-full flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 text-xs">
-                  <div className="flex items-center gap-2 tabular-nums">
-                    <span className="font-bold text-rose-700 dark:text-rose-300">
+                <div className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 text-xs">
+                  <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                    <span className="font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap flex-shrink-0">
                       C{activeCut.step}/{cuts.length}
                     </span>
-                    <span className="font-medium text-gray-800 dark:text-gray-100">
+                    <span className="font-medium text-gray-800 dark:text-gray-100 whitespace-nowrap flex-shrink-0">
                       {(viewRotated ? activeCut.orientation === 'V' : activeCut.orientation === 'H')
                         ? t.cutHorizontal
                         : t.cutVertical}
                     </span>
-                    <span className="font-semibold text-gray-900 dark:text-white">
+                    <span className="font-semibold text-gray-900 dark:text-white whitespace-nowrap flex-shrink-0">
                       {t.cutColFence}: {Math.round(activeCut.cutSize)} mm
                     </span>
                     {activeCut.pieceName && (
-                      <span className="text-gray-600 dark:text-gray-300 truncate max-w-[160px]">
+                      <span
+                        title={activeCut.pieceName}
+                        className="text-gray-600 dark:text-gray-300 truncate min-w-0 max-w-full sm:flex-1"
+                      >
                         ({activeCut.pieceName})
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 flex-shrink-0">
                     <IconButton
                       label={t.prevCut}
                       variant="outline"
@@ -810,6 +813,7 @@ export const Visualizer: React.FC<VisualizerProps> = ({
                       variant="ghost-danger"
                       size="sm"
                       onClick={() => setActiveCutStep(null)}
+                      className="whitespace-nowrap"
                     >
                       {t.exitGuided}
                     </Button>
