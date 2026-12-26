@@ -2,7 +2,7 @@ import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Settings, BoardPreset, Language, StockSheet } from '../types';
 import { TRANSLATIONS } from '../services/i18n';
-import { Card, CardHeader, NumberField, Button, IconButton, InfoTooltip } from './ui';
+import { Card, CardHeader, NumberField, Button, IconButton, InfoTooltip, InlineInput } from './ui';
 
 interface SettingsPanelProps {
   settings: Settings;
@@ -158,7 +158,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             id="board-preset-select"
             value={matchedPreset ? matchedPreset.id : 'custom'}
             onChange={(e) => handlePresetSelect(e.target.value)}
-            className="w-full px-3 py-1.5 rounded-lg border text-xs font-medium outline-none transition-all bg-gray-50/70 border-gray-200 text-gray-900 dark:bg-gray-900/40 dark:border-gray-700 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30"
+            className="w-full px-3 py-1.5 rounded-lg border text-xs font-medium outline-none transition-[border-color,box-shadow,background-color,color] bg-gray-50/70 border-gray-200 text-gray-900 dark:bg-gray-900/40 dark:border-gray-700 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30"
           >
             {BOARD_PRESETS.map((preset) => (
               <option key={preset.id} value={preset.id}>
@@ -260,7 +260,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 </Button>
               </div>
 
-              <div className="grid grid-cols-12 gap-1.5 text-[11px] font-medium text-gray-400 dark:text-gray-500 px-1">
+              <div className="grid grid-cols-12 gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400 px-1">
                 <div className="col-span-4 text-center">{t.boardWidth} (mm)</div>
                 <div className="col-span-4 text-center">{t.boardHeight} (mm)</div>
                 <div className="col-span-2 text-center">{t.colQty}</div>
@@ -274,7 +274,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     className="grid grid-cols-12 gap-1.5 items-center py-1.5 px-1"
                   >
                     <div className="col-span-4">
-                      <input
+                      <InlineInput
                         id={`extra-stock-width-${stock.id}`}
                         aria-label={`${t.extraStockTitle} ${t.boardWidth} #${idx + 1}`}
                         type="number"
@@ -282,11 +282,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         value={stock.width || ''}
                         onChange={(e) => updateExtraStock(stock.id, 'width', e.target.value)}
                         onBlur={() => clampExtraStock(stock.id, 'width', 50)}
-                        className="w-full text-xs font-semibold tabular-nums text-center px-1.5 py-1 rounded bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-800 outline-none transition-colors"
                       />
                     </div>
                     <div className="col-span-4">
-                      <input
+                      <InlineInput
                         id={`extra-stock-height-${stock.id}`}
                         aria-label={`${t.extraStockTitle} ${t.boardHeight} #${idx + 1}`}
                         type="number"
@@ -294,11 +293,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         value={stock.height || ''}
                         onChange={(e) => updateExtraStock(stock.id, 'height', e.target.value)}
                         onBlur={() => clampExtraStock(stock.id, 'height', 50)}
-                        className="w-full text-xs font-semibold tabular-nums text-center px-1.5 py-1 rounded bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-800 outline-none transition-colors"
                       />
                     </div>
                     <div className="col-span-2">
-                      <input
+                      <InlineInput
                         id={`extra-stock-qty-${stock.id}`}
                         aria-label={`${t.extraStockTitle} ${t.colQty} #${idx + 1}`}
                         type="number"
@@ -307,7 +305,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         value={stock.quantity || ''}
                         onChange={(e) => updateExtraStock(stock.id, 'quantity', e.target.value)}
                         onBlur={() => clampExtraStock(stock.id, 'quantity', 1)}
-                        className="w-full text-xs font-semibold tabular-nums text-center px-1 py-1 rounded bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-800 outline-none transition-colors"
+                        className="px-1"
                       />
                     </div>
                     <div className="col-span-2 flex justify-end">

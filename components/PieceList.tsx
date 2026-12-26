@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Plus,
   Trash2,
@@ -9,12 +9,13 @@ import {
   Lock,
   ListPlus,
   AlertCircle,
+  X,
 } from 'lucide-react';
 import { Piece, Language } from '../types';
 import { parsePiecesCSV, exportPiecesListCSV } from '../services/csvHelper';
 import { DEFAULT_PIECES } from '../services/storage';
 import { TRANSLATIONS } from '../services/i18n';
-import { Card, CardHeader, Button, IconButton } from './ui';
+import { Card, CardHeader, Button, IconButton, InlineInput } from './ui';
 
 interface PieceListProps {
   pieces: Piece[];
@@ -33,8 +34,11 @@ export const PieceList: React.FC<PieceListProps> = ({
 }) => {
   const t = TRANSLATIONS[lang];
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [csvError, setCsvError] = useState<string | null>(null);
+  const [confirmingClear, setConfirmingClear] = useState(false);
 
   const updateField = <K extends keyof Piece>(id: string, field: K, value: Piece[K]) => {
+    setCsvError(null);
     onChange(
       pieces.map((p) => {
         if (p.id !== id) return p;
@@ -44,6 +48,8 @@ export const PieceList: React.FC<PieceListProps> = ({
   };
 
   const addPiece = () => {
+    setCsvError(null);
+    setConfirmingClear(false);
     const newId = `piece-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const prefix = lang === 'en' ? 'Part' : 'Pieza';
     onChange([
@@ -62,6 +68,8 @@ export const PieceList: React.FC<PieceListProps> = ({
   const duplicatePiece = (id: string) => {
     const item = pieces.find((p) => p.id === id);
     if (!item) return;
+    setCsvError(null);
+    setConfirmingClear(false);
     const newId = `piece-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const suffix = lang === 'en' ? 'copy' : 'copia';
     onChange([
@@ -75,16 +83,21 @@ export const PieceList: React.FC<PieceListProps> = ({
   };
 
   const removePiece = (id: string) => {
-    onChange(pieces.filter((p) => p.id !== id));
+    setCsvError(null);
+    const next = pieces.filter((p) => p.id !== id);
+    if (next.length === 0) setConfirmingClear(false);
+    onChange(next);
   };
 
-  const clearAll = () => {
-    if (window.confirm(t.confirmClear)) {
-      onChange([]);
-    }
+  const confirmClearAll = () => {
+    setCsvError(null);
+    setConfirmingClear(false);
+    onChange([]);
   };
 
   const loadExample = () => {
+    setCsvError(null);
+    setConfirmingClear(false);
     onChange(DEFAULT_PIECES);
   };
 
@@ -98,10 +111,14 @@ export const PieceList: React.FC<PieceListProps> = ({
       if (content) {
         const parsed = parsePiecesCSV(content);
         if (parsed.length > 0) {
+          setCsvError(null);
+          setConfirmingClear(false);
           onChange(parsed);
         } else {
-          alert(t.csvInvalidAlert);
+          setCsvError(t.csvInvalidAlert);
         }
+      } else {
+        setCsvError(t.csvInvalidAlert);
       }
     };
     reader.readAsText(file);
@@ -193,8 +210,29 @@ export const PieceList: React.FC<PieceListProps> = ({
         }
       />
 
+      {/* Inline CSV error notice */}
+      {csvError && (
+        <div
+          role="alert"
+          className="mb-2.5 px-3 py-2 rounded-xl bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 text-xs flex items-center justify-between gap-2"
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+            <span>{csvError}</span>
+          </span>
+          <IconButton
+            variant="ghost-danger"
+            label={t.dismissError}
+            onClick={() => setCsvError(null)}
+            className="flex-shrink-0"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </IconButton>
+        </div>
+      )}
+
       {/* Desktop Column Headers */}
-      <div className="hidden sm:grid grid-cols-12 gap-1.5 text-[11px] font-medium text-gray-400 dark:text-gray-500 px-1.5 pb-1.5 border-b border-gray-100 dark:border-gray-700/70">
+      <div className="hidden sm:grid grid-cols-12 gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400 px-1.5 pb-1.5 border-b border-gray-100 dark:border-gray-700/70">
         <div className="col-span-4">{t.colName}</div>
         <div className="col-span-2 text-center">{t.colWidth}</div>
         <div className="col-span-2 text-center">{t.colHeight}</div>
@@ -240,15 +278,15 @@ export const PieceList: React.FC<PieceListProps> = ({
               >
                 {/* Name */}
                 <div className="col-span-8 sm:col-span-4">
-                  <input
+                  <InlineInput
                     id={`piece-name-${p.id}`}
                     name={`piece_name_${p.id}`}
                     aria-label={`${t.colName} #${idx + 1}`}
                     type="text"
+                    align="left"
                     value={p.name || ''}
                     placeholder={`#${idx + 1}`}
                     onChange={(e) => updateField(p.id, 'name', e.target.value)}
-                    className="w-full text-xs font-medium px-1.5 py-1 rounded bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-800 outline-none transition-colors"
                   />
                 </div>
 
@@ -262,11 +300,11 @@ export const PieceList: React.FC<PieceListProps> = ({
                 <div className="col-span-4 sm:col-span-2">
                   <label
                     htmlFor={`piece-width-${p.id}`}
-                    className="sm:hidden text-[11px] text-gray-500 dark:text-gray-400 block mb-0.5"
+                    className="sm:hidden text-xs text-gray-500 dark:text-gray-400 block mb-0.5"
                   >
                     {t.colWidth}
                   </label>
-                  <input
+                  <InlineInput
                     id={`piece-width-${p.id}`}
                     name={`piece_width_${p.id}`}
                     aria-label={`${t.colWidth} #${idx + 1}`}
@@ -277,7 +315,7 @@ export const PieceList: React.FC<PieceListProps> = ({
                       const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
                       updateField(p.id, 'width', val);
                     }}
-                    className="w-full text-xs font-semibold tabular-nums text-center px-1 py-1 rounded bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-800 outline-none transition-colors"
+                    className="px-1"
                   />
                 </div>
 
@@ -285,11 +323,11 @@ export const PieceList: React.FC<PieceListProps> = ({
                 <div className="col-span-4 sm:col-span-2">
                   <label
                     htmlFor={`piece-height-${p.id}`}
-                    className="sm:hidden text-[11px] text-gray-500 dark:text-gray-400 block mb-0.5"
+                    className="sm:hidden text-xs text-gray-500 dark:text-gray-400 block mb-0.5"
                   >
                     {t.colHeight}
                   </label>
-                  <input
+                  <InlineInput
                     id={`piece-height-${p.id}`}
                     name={`piece_height_${p.id}`}
                     aria-label={`${t.colHeight} #${idx + 1}`}
@@ -300,7 +338,7 @@ export const PieceList: React.FC<PieceListProps> = ({
                       const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
                       updateField(p.id, 'height', val);
                     }}
-                    className="w-full text-xs font-semibold tabular-nums text-center px-1 py-1 rounded bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-800 outline-none transition-colors"
+                    className="px-1"
                   />
                 </div>
 
@@ -308,11 +346,11 @@ export const PieceList: React.FC<PieceListProps> = ({
                 <div className="col-span-4 sm:col-span-1">
                   <label
                     htmlFor={`piece-quantity-${p.id}`}
-                    className="sm:hidden text-[11px] text-gray-500 dark:text-gray-400 block mb-0.5"
+                    className="sm:hidden text-xs text-gray-500 dark:text-gray-400 block mb-0.5"
                   >
                     {t.colQty}
                   </label>
-                  <input
+                  <InlineInput
                     id={`piece-quantity-${p.id}`}
                     name={`piece_quantity_${p.id}`}
                     aria-label={`${t.colQty} #${idx + 1}`}
@@ -327,7 +365,7 @@ export const PieceList: React.FC<PieceListProps> = ({
                     onBlur={() => {
                       if (p.quantity < 1) updateField(p.id, 'quantity', 1);
                     }}
-                    className="w-full text-xs font-semibold tabular-nums text-center px-0.5 py-1 rounded bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-blue-500 focus:bg-white dark:focus:bg-gray-800 outline-none transition-colors"
+                    className="px-0.5"
                   />
                 </div>
 
@@ -347,16 +385,43 @@ export const PieceList: React.FC<PieceListProps> = ({
       </div>
 
       {/* Bottom Action Bar */}
-      <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between gap-2">
-        <Button variant="subtle" size="md" onClick={addPiece} className="flex-1">
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>{t.addPart}</span>
-        </Button>
+      <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 flex flex-wrap items-center justify-between gap-2">
+        {!confirmingClear ? (
+          <>
+            <Button variant="subtle" size="md" onClick={addPiece} className="flex-1">
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>{t.addPart}</span>
+            </Button>
 
-        {pieces.length > 0 && (
-          <Button variant="ghost-danger" size="md" onClick={clearAll}>
-            {t.clearAll}
-          </Button>
+            {pieces.length > 0 && (
+              <Button
+                variant="ghost-danger"
+                size="md"
+                onClick={() => setConfirmingClear(true)}
+              >
+                {t.clearAll}
+              </Button>
+            )}
+          </>
+        ) : (
+          <div className="w-full flex items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setConfirmingClear(false)}
+            >
+              {t.cancelAction}
+            </Button>
+            <Button
+              variant="ghost-danger"
+              size="md"
+              onClick={confirmClearAll}
+              className="bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-300 dark:hover:bg-red-900/50"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              <span>{t.confirmClearBtn}</span>
+            </Button>
+          </div>
         )}
       </div>
     </Card>

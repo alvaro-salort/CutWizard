@@ -30,7 +30,7 @@ export const TRANSLATIONS = {
     extraStockTitle: 'Placas y retazos extra',
     extraStockHelp: 'Se aprovechan antes de abrir una placa estándar nueva.',
     addExtraStock: 'Agregar placa o retazo',
-    addMoreStock: 'Agregar',
+    addMoreStock: 'Agregar placa',
     removeExtraStock: 'Eliminar placa extra',
 
     // Piece list
@@ -56,7 +56,9 @@ export const TRANSLATIONS = {
     removePart: 'Eliminar pieza',
     addPart: 'Agregar pieza',
     clearAll: 'Vaciar lista',
-    confirmClear: '¿Vaciar toda la lista de piezas?',
+    confirmClearBtn: 'Confirmar vaciado',
+    cancelAction: 'Cancelar',
+    dismissError: 'Cerrar aviso',
 
     // Stats summary
     emptyStatsPrompt: 'Agrega piezas para calcular el aprovechamiento.',
@@ -141,7 +143,7 @@ export const TRANSLATIONS = {
     extraStockTitle: 'Extra sheets & offcuts',
     extraStockHelp: 'Used before opening a new standard sheet.',
     addExtraStock: 'Add sheet or offcut',
-    addMoreStock: 'Add',
+    addMoreStock: 'Add sheet',
     removeExtraStock: 'Delete extra sheet',
 
     // Piece list
@@ -167,7 +169,9 @@ export const TRANSLATIONS = {
     removePart: 'Delete part',
     addPart: 'Add part',
     clearAll: 'Clear list',
-    confirmClear: 'Clear all parts from the list?',
+    confirmClearBtn: 'Confirm clear',
+    cancelAction: 'Cancel',
+    dismissError: 'Dismiss message',
 
     // Stats summary
     emptyStatsPrompt: 'Add parts to calculate yield.',
@@ -207,7 +211,7 @@ export const TRANSLATIONS = {
     startGuided: 'Step-by-step cuts',
     prevCut: 'Previous cut',
     nextCut: 'Next cut',
-    exitGuided: 'Done',
+    exitGuided: 'Close guide',
     cutColStep: '#',
     cutColType: 'Cut',
     cutColFence: 'Fence stop',
