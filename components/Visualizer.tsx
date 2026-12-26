@@ -356,9 +356,54 @@ export const Visualizer: React.FC<VisualizerProps> = ({
           </span>
         }
         actions={
-          <span className="text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-            {board.efficiency.toFixed(1)}% {t.usedLabel}
-          </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+              {board.efficiency.toFixed(1)}% {t.usedLabel}
+            </span>
+
+            <div className="no-print flex items-center gap-0.5 p-0.5 bg-gray-100 dark:bg-gray-900/60 rounded-xl">
+              <IconButton
+                label={showCutLines ? t.hideCuts : t.showCuts}
+                aria-pressed={showCutLines}
+                onClick={() => setShowCutLines((v) => !v)}
+                className={
+                  showCutLines
+                    ? 'text-rose-600 bg-rose-50 hover:bg-rose-100 dark:text-rose-300 dark:bg-rose-900/40 dark:hover:bg-rose-900/60'
+                    : ''
+                }
+              >
+                <Scissors className="w-4 h-4" aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                label={t.rotateView}
+                aria-pressed={viewRotated}
+                onClick={() => setViewRotated((v) => !v)}
+                className={
+                  viewRotated
+                    ? 'text-blue-600 bg-blue-50 hover:bg-blue-100 dark:text-blue-300 dark:bg-blue-900/40 dark:hover:bg-blue-900/60'
+                    : ''
+                }
+              >
+                <RotateCw className="w-4 h-4" aria-hidden="true" />
+              </IconButton>
+              <span
+                aria-hidden="true"
+                className="w-px h-4 bg-gray-200 dark:bg-gray-700 mx-0.5"
+              />
+              <IconButton label={t.zoomIn} onClick={handleZoomIn}>
+                <ZoomIn className="w-4 h-4" aria-hidden="true" />
+              </IconButton>
+              <IconButton label={t.zoomOut} onClick={handleZoomOut} disabled={zoom <= 1}>
+                <ZoomOut className="w-4 h-4" aria-hidden="true" />
+              </IconButton>
+              <span className="px-1.5 text-xs font-semibold tabular-nums text-gray-700 dark:text-gray-200 min-w-[3.25rem] text-center">
+                {Math.round(zoom * 100)}%
+              </span>
+              <IconButton label={t.resetView} onClick={handleResetZoom} disabled={zoom <= 1}>
+                <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              </IconButton>
+            </div>
+          </div>
         }
       />
 
@@ -373,59 +418,14 @@ export const Visualizer: React.FC<VisualizerProps> = ({
           zoom > 1 ? 'cursor-grab active:cursor-grabbing touch-none' : 'touch-pan-y'
         }`}
       >
-        {/* Floating Canvas Controls */}
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="absolute top-2.5 right-2.5 z-10 flex items-center gap-0.5 p-1 bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 no-print"
-        >
-          <IconButton
-            label={showCutLines ? t.hideCuts : t.showCuts}
-            onClick={() => setShowCutLines((v) => !v)}
-            className={
-              showCutLines
-                ? 'text-rose-600 bg-rose-50 hover:bg-rose-100 dark:text-rose-300 dark:bg-rose-900/40 dark:hover:bg-rose-900/60'
-                : ''
-            }
-          >
-            <Scissors className="w-4 h-4" aria-hidden="true" />
-          </IconButton>
-          <IconButton
-            label={t.rotateView}
-            onClick={() => setViewRotated((v) => !v)}
-            className={
-              viewRotated
-                ? 'text-blue-600 bg-blue-50 hover:bg-blue-100 dark:text-blue-300 dark:bg-blue-900/40 dark:hover:bg-blue-900/60'
-                : ''
-            }
-          >
-            <RotateCw className="w-4 h-4" aria-hidden="true" />
-          </IconButton>
-          <span
-            aria-hidden="true"
-            className="w-px h-4 bg-gray-200 dark:bg-gray-700 mx-0.5"
-          />
-          <IconButton label={t.zoomIn} onClick={handleZoomIn}>
-            <ZoomIn className="w-4 h-4" aria-hidden="true" />
-          </IconButton>
-          <IconButton label={t.zoomOut} onClick={handleZoomOut} disabled={zoom <= 1}>
-            <ZoomOut className="w-4 h-4" aria-hidden="true" />
-          </IconButton>
-          <span className="px-1.5 text-xs font-semibold tabular-nums text-gray-700 dark:text-gray-200 min-w-[3.25rem] text-center">
-            {Math.round(zoom * 100)}%
-          </span>
-          <IconButton label={t.resetView} onClick={handleResetZoom} disabled={zoom <= 1}>
-            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-          </IconButton>
-        </div>
-
         {/* Hover Tooltip */}
         {activePiece && (
-          <div className="no-print absolute bottom-2.5 left-2.5 z-10 p-2.5 bg-gray-900/95 text-white text-xs rounded-xl shadow-lg border border-gray-700 backdrop-blur-md pointer-events-none flex items-center gap-3">
+          <div className="no-print absolute bottom-2.5 left-2.5 z-10 p-2.5 bg-gray-900/95 text-white text-xs rounded-xl shadow-lg backdrop-blur-md pointer-events-none flex items-center gap-3">
             <div>
               <div className="font-semibold text-blue-300">
                 #{activePiece.partNumber} {activePiece.name}
               </div>
-              <div className="text-gray-300 text-[11px] tabular-nums">
+              <div className="text-gray-300 text-xs tabular-nums">
                 {t.measuresLabel}:{' '}
                 <strong>
                   {activePiece.w} × {activePiece.h} mm
@@ -433,7 +433,7 @@ export const Visualizer: React.FC<VisualizerProps> = ({
               </div>
             </div>
             {activePiece.isRotated && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-amber-300">
+              <span className="inline-flex items-center gap-1 text-xs text-amber-300">
                 <RotateCw className="w-3 h-3" aria-hidden="true" />
                 <span>{t.rotated90}</span>
               </span>
@@ -892,15 +892,16 @@ export const Visualizer: React.FC<VisualizerProps> = ({
               </div>
 
               {hasMoreCuts && activeCutStep === null && (
-                <button
-                  type="button"
+                <Button
+                  variant="subtle"
+                  size="sm"
                   onClick={() => setShowAllCuts((v) => !v)}
-                  className="no-print text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                  className="no-print"
                 >
                   {showAllCuts
                     ? t.showFewerCuts
                     : `${t.showAllCuts} (${cuts.length})`}
-                </button>
+                </Button>
               )}
             </div>
           )}
