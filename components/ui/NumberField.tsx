@@ -45,8 +45,8 @@ export const NumberField: React.FC<NumberFieldProps> = ({
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
-          className={`w-full px-3 py-1.5 rounded-lg border text-sm font-semibold tabular-nums outline-none transition-all ${
-            unit ? 'pr-9' : ''
+          className={`w-full px-3 py-1.5 rounded-lg border text-sm font-semibold tabular-nums outline-none transition-[border-color,box-shadow,background-color,color] ${
+            unit ? 'pr-10' : ''
           } ${
             disabled
               ? 'opacity-40 bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 cursor-not-allowed text-gray-400 dark:text-gray-500'
@@ -57,7 +57,7 @@ export const NumberField: React.FC<NumberFieldProps> = ({
         {unit && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-gray-400 dark:text-gray-500 select-none"
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 dark:text-gray-500 select-none"
           >
             {unit}
           </span>

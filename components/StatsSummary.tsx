@@ -108,7 +108,10 @@ export const StatsSummary: React.FC<StatsSummaryProps> = ({
 
       {/* Unplaced parts alert (exception) */}
       {result.unplacedPieces.length > 0 && (
-        <div className="mt-3 p-3 rounded-xl bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex items-start gap-2">
+        <div
+          role="alert"
+          className="mt-3 p-3 rounded-xl bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 text-xs flex items-start gap-2"
+        >
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
           <div>
             <strong>{result.unplacedPieces.length}</strong> {t.unplacedWarning}{' '}

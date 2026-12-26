@@ -45,6 +45,18 @@
   background: rgba(75, 85, 99, 0.8);
 }
 
+/* Respetar preferencia de movimiento reducido */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Soporte para impresión técnica de taller */
 @media print {
   body {

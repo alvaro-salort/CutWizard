@@ -28,7 +28,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             alt="CutWizard Logo"
             className="w-8 h-8 object-contain select-none flex-shrink-0"
           />
-          <h1 className="text-base font-bold tracking-tight text-gray-900 dark:text-white leading-none">
+          <h1 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white leading-none">
             CutWizard
           </h1>
         </div>
